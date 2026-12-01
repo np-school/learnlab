@@ -270,3 +270,49 @@ exports.claimCertificate = onCall({ region: "us-east1" }, async (request) => {
   if (!certNo) throw new HttpsError("failed-precondition", "หลักสูตรนี้ปิดการออกเกียรติบัตร");
   return { certificateNo: certNo, certificateUrl: `certificate.html?no=${certNo}` };
 });
+
+// =========================================================
+// ลบหลักสูตร (เรียกจากหน้าเว็บ) — ทำฝั่งเซิร์ฟเวอร์เพื่อลบข้อมูลที่เกี่ยวข้องให้ครบ
+// สิทธิ์: เจ้าหน้าที่ (staff / super admin) หรือผู้สร้างหลักสูตรนั้นเอง
+// ลบ:    การสมัครเรียน (enrollments) + เนื้อหา (lessons) + ตัวหลักสูตร
+// ไม่ลบ: เกียรติบัตรที่ออกแล้ว (ยังตรวจสอบเลขที่/QR ได้) และไฟล์บน Google Drive
+// =========================================================
+const SUPER_ADMIN_EMAIL = "nattapol@nongki.ac.th"; // ต้องตรงกับใน firestore.rules / firebase-init.js
+
+exports.deleteCourse = onCall({ region: "us-east1", timeoutSeconds: 120 }, async (request) => {
+  if (!request.auth) throw new HttpsError("unauthenticated", "กรุณาเข้าสู่ระบบ");
+  const courseId = request.data && request.data.courseId;
+  if (!courseId || typeof courseId !== "string" || courseId.includes("/")) {
+    throw new HttpsError("invalid-argument", "ไม่พบรหัสหลักสูตร");
+  }
+
+  const db = admin.firestore();
+  const courseRef = db.collection("courses").doc(courseId);
+  const [courseSnap, userSnap] = await Promise.all([
+    courseRef.get(),
+    db.collection("users").doc(request.auth.uid).get()
+  ]);
+  if (!courseSnap.exists) throw new HttpsError("not-found", "ไม่พบหลักสูตรนี้ (อาจถูกลบไปแล้ว)");
+
+  const roles = (userSnap.exists && userSnap.data().roles) || [];
+  const isStaff = roles.includes("staff") || request.auth.token.email === SUPER_ADMIN_EMAIL;
+  const isOwner = roles.includes("instructor") && courseSnap.data().ownerUid === request.auth.uid;
+  if (!isStaff && !isOwner) throw new HttpsError("permission-denied", "ไม่มีสิทธิ์ลบหลักสูตรนี้");
+
+  // 1) ลบการสมัครเรียนของหลักสูตรนี้ ทีละชุด
+  let enrollDeleted = 0;
+  for (;;) {
+    const snap = await db.collection("enrollments").where("courseId", "==", courseId).limit(400).get();
+    if (snap.empty) break;
+    const batch = db.batch();
+    snap.docs.forEach(d => batch.delete(d.ref));
+    await batch.commit();
+    enrollDeleted += snap.size;
+  }
+
+  // 2) ลบตัวหลักสูตรพร้อม subcollection (lessons)
+  await db.recursiveDelete(courseRef);
+
+  logger.info("deleteCourse", { courseId, by: request.auth.uid, enrollDeleted });
+  return { ok: true, enrollDeleted };
+});

@@ -165,6 +165,7 @@ function saveCourse() {
     .then(() => {
       showToast("บันทึกข้อมูลหลักสูตรเรียบร้อย", "success");
       document.getElementById("finishBtn").style.display = "inline-flex";
+  document.getElementById("deleteCourseBtn").style.display = "inline-flex";
       pendingCoverFile = null;
       coverRemoved = false;
       if (isNew) {
@@ -211,6 +212,7 @@ function unlockContentSection() {
   document.getElementById("contentLockedHint").style.display = "none";
   document.getElementById("contentBody").style.display = "block";
   document.getElementById("finishBtn").style.display = "inline-flex";
+  document.getElementById("deleteCourseBtn").style.display = "inline-flex";
   const tabBtn = document.getElementById("tabBtnContent");
   tabBtn.disabled = false;
   tabBtn.removeAttribute("title");
@@ -1115,4 +1117,12 @@ function previewCert() {
 function closeCertPreview() {
   document.getElementById("certPreviewModal").classList.remove("open");
   document.getElementById("certPreviewFrame").src = "about:blank";
+}
+
+// ลบหลักสูตรที่กำลังแก้ไขอยู่ — สำเร็จแล้วกลับไปหน้า "หลักสูตรที่เป็นเจ้าของ"
+function askDeleteThisCourse() {
+  if (!editCourseId) return;
+  openDeleteCourse({ id: editCourseId, title: document.getElementById("cTitle").value.trim() }, () => {
+    setTimeout(() => { window.location.href = "instructor-courses.html"; }, 600);
+  });
 }

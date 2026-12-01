@@ -1,5 +1,9 @@
 let allAdminCourses = [];
 
+function escapeHtml(s) {
+  return (s == null ? "" : String(s)).replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
+}
+
 guardPage(["staff"], (user, profile) => {
   renderShell("staff", "admin-courses.html", profile);
 
@@ -40,16 +44,24 @@ function renderCourseTable() {
 
   bodyEl.innerHTML = items.map(c => `
     <tr>
-      <td><b>${c.title || "-"}</b></td>
-      <td>${c.category || "-"}</td>
-      <td>${c.ownerName || "-"}</td>
+      <td><b>${escapeHtml(c.title) || "-"}</b></td>
+      <td>${escapeHtml(c.category) || "-"}</td>
+      <td>${escapeHtml(c.ownerName) || "-"}</td>
       <td>${statusBadge[c.status] || statusBadge.draft}</td>
-      <td>${c.enrollCount}</td>
+      <td><a href="admin-enrollments.html?id=${c.id}" title="ดูรายชื่อผู้ลงทะเบียน" style="font-weight:800;color:var(--accent-dark);text-decoration:none;">${c.enrollCount}</a></td>
       <td style="text-align:left;">
-        <button class="btn-secondary" onclick="toggleStatus('${c.id}','${c.status}')">
-          <i data-lucide="${c.status === "published" ? "eye-off" : "eye"}" style="width:14px;height:14px"></i>
-          ${c.status === "published" ? "ซ่อน" : "เผยแพร่"}
-        </button>
+        <div style="display:flex;gap:6px;align-items:center;flex-wrap:wrap;">
+          <a class="btn-secondary" href="admin-enrollments.html?id=${c.id}">
+            <i data-lucide="users" style="width:14px;height:14px"></i>ผู้ลงทะเบียน
+          </a>
+          <button class="btn-secondary" onclick="toggleStatus('${c.id}','${c.status}')">
+            <i data-lucide="${c.status === "published" ? "eye-off" : "eye"}" style="width:14px;height:14px"></i>
+            ${c.status === "published" ? "ซ่อน" : "เผยแพร่"}
+          </button>
+          <button class="icon-btn danger" title="ลบหลักสูตร" onclick="askDeleteCourse('${c.id}')">
+            <i data-lucide="trash-2" style="width:15px;height:15px"></i>
+          </button>
+        </div>
       </td>
     </tr>`).join("");
   lucide.createIcons();
@@ -63,4 +75,15 @@ function toggleStatus(courseId, currentStatus) {
     showToast("เปลี่ยนสถานะหลักสูตรเรียบร้อย", "success");
     renderCourseTable();
   }).catch(err => showToast("เปลี่ยนสถานะไม่สำเร็จ: " + err.message, "error"));
+}
+
+// ลบหลักสูตร — เปิดหน้าต่างยืนยัน (shared/course-delete.js) แล้วเอาแถวนั้นออกจากตารางเมื่อสำเร็จ
+function askDeleteCourse(courseId) {
+  const c = allAdminCourses.find(x => x.id === courseId);
+  if (!c) return;
+  openDeleteCourse({ id: c.id, title: c.title, enrollCount: c.enrollCount }, () => {
+    allAdminCourses = allAdminCourses.filter(x => x.id !== courseId);
+    document.getElementById("courseCount").textContent = "(" + allAdminCourses.length + ")";
+    renderCourseTable();
+  });
 }

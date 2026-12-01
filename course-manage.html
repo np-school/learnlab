@@ -102,6 +102,7 @@
         <div style="display:flex;gap:10px;margin-top:20px;flex-wrap:wrap;">
           <button class="btn-primary" onclick="saveCourse()"><i data-lucide="save" style="width:15px;height:15px"></i>บันทึกข้อมูลหลักสูตร</button>
           <button class="btn-secondary" id="finishBtn" style="display:none;" onclick="finishEditing()"><i data-lucide="check" style="width:15px;height:15px"></i>เสร็จสิ้น กลับไปหลักสูตรของฉัน</button>
+          <button class="btn-danger" id="deleteCourseBtn" type="button" style="display:none;margin-left:auto;" onclick="askDeleteThisCourse()"><i data-lucide="trash-2" style="width:15px;height:15px"></i>ลบหลักสูตร</button>
         </div>
       </div>
     </div>
@@ -318,9 +319,11 @@
 <script src="https://www.gstatic.com/firebasejs/10.8.0/firebase-auth-compat.js"></script>
 <script src="https://www.gstatic.com/firebasejs/10.8.0/firebase-firestore-compat.js"></script>
 <script src="https://www.gstatic.com/firebasejs/10.8.0/firebase-storage-compat.js"></script>
+<script src="https://www.gstatic.com/firebasejs/10.8.0/firebase-functions-compat.js"></script>
 <script src="shared/firebase-init.js"></script>
 <script src="shared/auth-guard.js"></script>
 <script src="shared/menu.js"></script>
+<script src="shared/course-delete.js"></script>
 <script src="shared/drive-upload.js"></script>
 <script src="js/course-manage.js"></script>
 </body>
