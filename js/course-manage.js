@@ -16,6 +16,17 @@ let quizQuestions = [];      // แคชคำถามแบบทดสอบ
 let quizImageTargetIndex = null;   // index คำถามที่กำลังจะแนบ/เปลี่ยนรูปอยู่ (รอเลือกไฟล์)
 let quizImageUploadingIndex = null; // index คำถามที่กำลังอัปโหลดรูปอยู่ (แสดงสถานะโหลด ไม่ persist)
 
+// ตั้งค่า/สถานะส่วนเกียรติบัตร — ต้องประกาศไว้ต้นไฟล์ เพราะ guardPage อาจเรียก callback ทันที
+const CERT_IMAGES = {
+  bg:    { label: "เลือกพื้นหลัง",  hint: "A4 แนวนอน อัตราส่วน 297:210 (เช่น 1754×1240 px) ไม่เกิน 5MB" },
+  logo:  { label: "เลือกโลโก้",     hint: "PNG/JPG พื้นโปร่งใสหรือขาว ไม่เกิน 5MB" },
+  sign1: { label: "เลือกลายเซ็น",   hint: "แนะนำเซ็นบนพื้นขาว ระบบจะทำให้พื้นขาวกลืนไปกับเกียรติบัตร" },
+  sign2: { label: "เลือกลายเซ็น",   hint: "แนะนำเซ็นบนพื้นขาว ระบบจะทำให้พื้นขาวกลืนไปกับเกียรติบัตร" }
+};
+const certImg = {}; // key -> { url, file, removed }
+let certUploadersReady = false;
+
+
 guardPage(["instructor"], (user, profile) => {
   renderShell("instructor", "course-manage.html", profile);
   editUser = user;
@@ -840,15 +851,6 @@ function showVideoFileCard(f) {
 // ขั้นที่ 3: เกียรติบัตร — เก็บที่ courses/{id}.certificate
 // รูป (พื้นหลัง/โลโก้/ลายเซ็น) อัปโหลดผ่าน pipeline เดียวกับรูปในเนื้อหา (kind="image")
 // ---------------------------------------------------------
-const CERT_IMAGES = {
-  bg:    { label: "เลือกพื้นหลัง",  hint: "A4 แนวนอน อัตราส่วน 297:210 (เช่น 1754×1240 px) ไม่เกิน 5MB" },
-  logo:  { label: "เลือกโลโก้",     hint: "PNG/JPG พื้นโปร่งใสหรือขาว ไม่เกิน 5MB" },
-  sign1: { label: "เลือกลายเซ็น",   hint: "แนะนำเซ็นบนพื้นขาว ระบบจะทำให้พื้นขาวกลืนไปกับเกียรติบัตร" },
-  sign2: { label: "เลือกลายเซ็น",   hint: "แนะนำเซ็นบนพื้นขาว ระบบจะทำให้พื้นขาวกลืนไปกับเกียรติบัตร" }
-};
-const certImg = {}; // key -> { url, file, removed }
-let certUploadersReady = false;
-
 function initCertUploaders() {
   if (certUploadersReady) return;
   certUploadersReady = true;
@@ -951,6 +953,35 @@ async function saveCertSettings() {
   }
 }
 
+// รวมค่าจากฟอร์มปัจจุบัน (รูปที่เพิ่งเลือกใช้ blob URL ชั่วคราว) ไว้แสดงตัวอย่างโดยไม่ต้องบันทึกก่อน
+function collectCertDesign() {
+  const v = id => document.getElementById(id).value.trim();
+  const src = k => certImg[k].file ? URL.createObjectURL(certImg[k].file) : (certImg[k].removed ? "" : certImg[k].url);
+  const hours = parseFloat(v("certHours"));
+  return {
+    title: v("certTitle"), orgName: v("certOrg"), hours: isNaN(hours) ? "" : hours,
+    leadText: v("certLead"), bodyText: v("certBodyText"), footerNote: v("certFooter"),
+    bgUrl: src("bg"), logoUrl: src("logo"),
+    signers: [
+      { name: v("certSign1Name"), role: v("certSign1Role"), signUrl: src("sign1") },
+      { name: v("certSign2Name"), role: v("certSign2Role"), signUrl: src("sign2") }
+    ].filter(x => x.name || x.role || x.signUrl)
+  };
+}
+
 function previewCert() {
-  window.open("certificate.html?preview=" + encodeURIComponent(editCourseId), "_blank");
+  const frame = document.getElementById("certPreviewFrame");
+  const send = () => frame.contentWindow.postMessage({
+    type: "cert-preview",
+    design: collectCertDesign(),
+    courseTitle: document.getElementById("cTitle").value.trim() || "ชื่อหลักสูตร"
+  }, location.origin);
+  frame.onload = send;
+  frame.src = "certificate.html?embed=1&t=" + Date.now();
+  document.getElementById("certPreviewModal").classList.add("open");
+}
+
+function closeCertPreview() {
+  document.getElementById("certPreviewModal").classList.remove("open");
+  document.getElementById("certPreviewFrame").src = "about:blank";
 }

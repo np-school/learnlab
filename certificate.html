@@ -143,6 +143,16 @@ function render(c, design, verifyNo) {
 (async function(){
   const q = new URLSearchParams(location.search);
   const preview = (q.get("preview") || "").trim();
+  if (q.get("embed")) { // โหมดฝังใน popup: รับค่าจากหน้าแก้ไขหลักสูตรผ่าน postMessage
+    el("toolbar").querySelector("a").style.display = "none";
+    window.addEventListener("message", ev => {
+      if (ev.origin !== location.origin || !ev.data || ev.data.type !== "cert-preview") return;
+      render({ recipientName: "ชื่อ นามสกุล ผู้เข้ารับการอบรม", courseTitle: ev.data.courseTitle, certificateNo: "NPL-0000-00000" }, ev.data.design, null);
+      statusEl.textContent = "ตัวอย่างเกียรติบัตร (ยังไม่ใช่ฉบับจริง)";
+      statusEl.className = "status";
+    });
+    return;
+  }
   const no = (q.get("no") || "").trim();
 
   if (preview) { // ตัวอย่างสำหรับผู้สอน — ต้องล็อกอินและมีสิทธิ์อ่านหลักสูตร

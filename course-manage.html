@@ -124,8 +124,8 @@
           </div>
 
           <div class="form-grid" style="margin-bottom:6px;">
-            <div class="field"><label>พื้นหลังเกียรติบัตร</label><div data-up="bg"></div></div>
-            <div class="field"><label>โลโก้หน่วยงาน</label><div data-up="logo"></div></div>
+            <div class="field"><label><b>อัปโหลดพื้นหลังเกียรติบัตร</b></label><div data-up="bg"></div></div>
+            <div class="field"><label><b>อัปโหลดโลโก้หน่วยงาน</b></label><div data-up="logo"></div></div>
           </div>
 
           <div class="form-grid" style="margin-top:14px;">
@@ -172,6 +172,17 @@
 </div>
 
 <!-- ── โมดัลเพิ่ม/แก้ไขเนื้อหา ── -->
+<div class="modal-overlay" id="certPreviewModal" onclick="if(event.target===this)closeCertPreview()">
+  <div class="modal-box" style="max-width:1160px;padding:16px;">
+    <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:10px;">
+      <h3 style="margin:0;">ตัวอย่างเกียรติบัตร</h3>
+      <button type="button" class="btn-secondary" onclick="closeCertPreview()">ปิด</button>
+    </div>
+    <iframe id="certPreviewFrame" title="ตัวอย่างเกียรติบัตร" style="width:100%;height:72vh;border:1px solid var(--border);border-radius:10px;background:#eef1f7;"></iframe>
+    <div class="hint" style="margin-top:6px;">แสดงตามค่าที่กรอกอยู่ตอนนี้ (รวมรูปที่เพิ่งเลือก) แม้ยังไม่ได้กดบันทึก</div>
+  </div>
+</div>
+
 <div class="modal-overlay" id="lessonModal">
   <div class="modal-box wide">
     <h3 id="lessonModalTitle">เพิ่มเนื้อหา</h3>
