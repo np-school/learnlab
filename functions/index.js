@@ -12,6 +12,7 @@
 // =========================================================
 
 const { onObjectFinalized } = require("firebase-functions/v2/storage");
+const { onDocumentUpdated } = require("firebase-functions/v2/firestore");
 const { logger } = require("firebase-functions");
 const admin = require("firebase-admin");
 const { google } = require("googleapis");
@@ -187,5 +188,62 @@ exports.uploadToDrive = onObjectFinalized(
       // ลบไฟล์ชั่วคราวใน Storage ทิ้งไม่ว่าจะสำเร็จหรือพลาด
       await storageFile.delete().catch(() => {});
     }
+  }
+);
+
+
+// =========================================================
+// ออกเกียรติบัตรอัตโนมัติ เมื่อ enrollments/{id}.status เปลี่ยนเป็น 'completed'
+// - ทำฝั่งเซิร์ฟเวอร์เท่านั้น ผู้เรียนปลอมเกียรติบัตรเองไม่ได้
+// - เลขที่รูปแบบ NPL-{ปี พ.ศ.}-{ลำดับ 5 หลัก} เช่น NPL-2569-00001
+// - region ต้องตรงกับที่ตั้งของฐานข้อมูล Firestore (แก้ได้ถ้าไม่ตรง)
+// =========================================================
+exports.issueCertificate = onDocumentUpdated(
+  { document: "enrollments/{enrollId}", region: "us-east1" },
+  async (event) => {
+    const before = event.data.before.data();
+    const after = event.data.after.data();
+    if (!after || after.status !== "completed") return;
+    if (before && before.status === "completed") return; // ออกแล้ว/ไม่ได้เพิ่งจบ
+    if (after.certificateNo) return;
+
+    const db = admin.firestore();
+    const enrollRef = event.data.after.ref;
+    const [userSnap, courseSnap] = await Promise.all([
+      db.collection("users").doc(after.uid).get(),
+      db.collection("courses").doc(after.courseId).get()
+    ]);
+    const user = userSnap.exists ? userSnap.data() : {};
+    const course = courseSnap.exists ? courseSnap.data() : {};
+
+    const beYear = new Date().getFullYear() + 543;
+    const counterRef = db.collection("counters").doc(`certificates-${beYear}`);
+
+    await db.runTransaction(async (tx) => {
+      const fresh = await tx.get(enrollRef);
+      if (fresh.data().certificateNo) return; // กันรันซ้ำ
+
+      const cSnap = await tx.get(counterRef);
+      const next = (cSnap.exists ? cSnap.data().last : 0) + 1;
+      const certNo = `NPL-${beYear}-${String(next).padStart(5, "0")}`;
+
+      tx.set(counterRef, { last: next });
+      tx.set(db.collection("certificates").doc(certNo), {
+        certificateNo: certNo,
+        enrollId: enrollRef.id,
+        uid: after.uid,
+        recipientName: user.name || after.uid,
+        courseId: after.courseId,
+        courseTitle: after.courseTitle || course.title || "",
+        instructorName: course.ownerName || "",
+        completedAt: after.completedAt || admin.firestore.FieldValue.serverTimestamp(),
+        issuedAt: admin.firestore.FieldValue.serverTimestamp()
+      });
+      tx.update(enrollRef, {
+        certificateNo: certNo,
+        certificateUrl: `certificate.html?no=${certNo}`
+      });
+    });
+    logger.info("issued certificate for", enrollRef.id);
   }
 );

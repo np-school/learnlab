@@ -54,6 +54,18 @@ service cloud.firestore {
       allow write: if false; // Cloud Function ใช้ admin SDK เขียน ไม่ผ่าน rules นี้
     }
 
+    // certificates/{certNo} — เกียรติบัตร (เขียนโดย Cloud Function เท่านั้น)
+    // เปิดให้ "get" ทีละใบได้โดยไม่ต้องล็อกอิน เพื่อใช้ตรวจสอบความถูกต้องจากเลขที่/QR
+    // แต่ list ทั้งคอลเลกชันได้เฉพาะเจ้าหน้าที่ กันการไล่ดึงรายชื่อ
+    match /certificates/{certNo} {
+      allow get: if true;
+      allow list: if isStaff();
+      allow write: if false;
+    }
+    match /counters/{doc} {
+      allow read, write: if false;
+    }
+
     // enrollments/{uid_courseId}
     match /enrollments/{enrollId} {
       allow read: if isSignedIn() && (resource.data.uid == request.auth.uid || isStaff());
