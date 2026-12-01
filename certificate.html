@@ -147,7 +147,7 @@ function render(c, design, verifyNo) {
     '<div class="sign">' + (s.signUrl ? '<img src="' + esc(s.signUrl) + '" alt="">' : '<div class="sp"></div>') +
     '<div class="line"></div><div>' + esc(s.name) + '</div><div class="role">' + esc(s.role) + '</div></div>').join("");
   el("qr").innerHTML = "";
-  if (verifyNo) new QRCode(el("qr"), { text: location.origin + location.pathname + "?no=" + encodeURIComponent(verifyNo), width: 84, height: 84 });
+  if (verifyNo) { try { new QRCode(el("qr"), { text: location.origin + location.pathname + "?no=" + encodeURIComponent(verifyNo), width: 84, height: 84 }); } catch (e) { console.warn("QR ไม่แสดง:", e); } }
   el("paper").style.display = "block";
   el("toolbar").style.display = "flex";
   fit(); window.addEventListener("resize", fit);
@@ -176,7 +176,9 @@ function loadScript(src) {
 }
 // เตรียมไลบรารีล่วงหน้าตอนว่าง เพื่อให้กดดาวน์โหลดแล้วได้ไฟล์เร็ว
 function warmUpLibs() { const f = () => { loadScript(LIBS.h2c).catch(() => {}); loadScript(LIBS.pdf).catch(() => {}); };
-  (window.requestIdleCallback || setTimeout)(f, 1200); }
+  // requestIdleCallback รับ options object ({timeout}) ไม่ใช่ตัวเลข — ส่งตัวเลขจะ throw TypeError
+  try { if (window.requestIdleCallback) window.requestIdleCallback(f, { timeout: 3000 }); else setTimeout(f, 1200); }
+  catch (e) { setTimeout(f, 1200); } }
 
 // รูปจากโดเมนอื่น (พื้นหลัง/โลโก้/ลายเซ็น) ต้องแปลงเป็น data URL ก่อน ไม่งั้นแคนวาสจะถูกบล็อก
 // ถ้าแปลงไม่ได้ (เซิร์ฟเวอร์รูปไม่เปิด CORS) → คืนค่า null เพื่อให้ผู้เรียกสลับไปใช้หน้าต่างพิมพ์แทน
@@ -255,7 +257,7 @@ async function runDownload(btn, kind) {
 (async function(){
   const q = new URLSearchParams(location.search);
   if (q.get("popup")) document.documentElement.classList.add("popup");
-  warmUpLibs();
+  try { warmUpLibs(); } catch (e) { console.warn(e); }
   const preview = (q.get("preview") || "").trim();
   if (q.get("embed")) { // โหมดฝังใน popup: รับค่าจากหน้าแก้ไขหลักสูตรผ่าน postMessage
     el("toolbar").querySelector("a").style.display = "none";
@@ -294,9 +296,12 @@ async function runDownload(btn, kind) {
     statusEl.className = "status ok";
     document.title = "เกียรติบัตร " + c.certificateNo;
   } catch (e) {
-    statusEl.textContent = "ไม่พบเกียรติบัตรเลขที่ " + no + " ในระบบ";
+    console.error("certificate load error:", e);
+    const notFound = e && e.message === "not-found";
+    const msg = notFound ? "ไม่พบเกียรติบัตรเลขที่ " + no + " ในระบบ" : "โหลดเกียรติบัตรไม่สำเร็จ (" + ((e && (e.code || e.message)) || "unknown") + ")";
+    statusEl.textContent = msg;
     statusEl.className = "status err";
-    notifyParent({ type: "cert-error", message: "ไม่พบเกียรติบัตรเลขที่ " + no + " ในระบบ" });
+    notifyParent({ type: "cert-error", message: msg });
   }
 })();
 </script>

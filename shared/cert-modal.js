@@ -86,7 +86,7 @@
       '<div class="cert-stage" id="certStage">' +
         '<div class="cert-skel skeleton"><div class="spinner"></div><div>กำลังโหลดเกียรติบัตร...</div></div>' +
         '<div class="cert-err-box" id="certErr">' + icon("alert-triangle", 28) + '<div id="certErrMsg">โหลดเกียรติบัตรไม่สำเร็จ</div></div>' +
-        '<iframe id="certFrame" title="เกียรติบัตร" src="' + esc(u.pathname.split("/").pop() + u.search) + '"></iframe>' +
+        '<iframe id="certFrame" title="เกียรติบัตร" src="' + esc(u.pathname.split("/").pop() + u.search + "&_=" + Date.now()) + '"></iframe>' +
       "</div>" +
       '<div class="np-modal-actions">' +
         '<button class="btn-primary" id="certDlPdf" data-autofocus disabled>' + icon("download", 16) + "<span>ดาวน์โหลด PDF</span></button>" +
@@ -116,6 +116,26 @@
       }
     }
     window.addEventListener("message", onMsg);
+
+    // วินิจฉัย: iframe โหลดแล้วแต่ไม่ส่งสัญญาณกลับมา → บอกสาเหตุที่น่าจะเป็นแทนการหมุนค้าง
+    function failWith(msg) {
+      if (stage.classList.contains("ready") || stage.classList.contains("failed") || current !== m) return;
+      $("certErrMsg").textContent = msg; stage.classList.add("failed"); $("certSub").textContent = "";
+    }
+    frame.addEventListener("load", () => {
+      setTimeout(() => {
+        if (stage.classList.contains("ready") || stage.classList.contains("failed") || current !== m) return;
+        let cw, msg = "";
+        try {
+          cw = frame.contentWindow;
+          const txt = ((cw.document && cw.document.body && cw.document.body.innerText) || "").slice(0, 200);
+          if (/404|not found|page not found/i.test(txt) && !cw.document.getElementById("paper")) msg = "ไม่พบไฟล์ certificate.html บนเซิร์ฟเวอร์ (404) — ตรวจว่า deploy hosting แล้ว";
+          else if (typeof cw.firebase === "undefined") msg = "โหลด Firebase ไม่ได้ (อาจถูกบล็อก gstatic.com) — ตรวจอินเทอร์เน็ต/เครือข่ายแล้วลองใหม่";
+          else if (typeof cw.downloadCertificate !== "function") msg = "หน้าเกียรติบัตรบนเซิร์ฟเวอร์เป็นเวอร์ชันเก่า — deploy hosting ใหม่แล้วกด Ctrl+Shift+R";
+        } catch (e) { msg = "เปิดหน้าเกียรติบัตรใน popup ไม่ได้: " + (e && e.message ? e.message : e); }
+        if (msg) { console.error("[cert-modal]", msg); failWith(msg); }
+      }, 6000);
+    });
 
     // กันกรณี iframe โหลดไม่สำเร็จเงียบ ๆ
     setTimeout(() => {
