@@ -1,7 +1,7 @@
 {
   "name": "functions",
   "description": "NP-LearnLab Cloud Functions — อัปโหลดไฟล์ขึ้น Google Drive ฝั่งเซิร์ฟเวอร์",
-  "engines": { "node": "20" },
+  "engines": { "node": "22" },
   "main": "index.js",
   "scripts": {
     "deploy": "firebase deploy --only functions"

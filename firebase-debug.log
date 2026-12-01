@@ -1,0 +1,41 @@
+[debug] [2026-12-01T08:25:16.896Z] ----------------------------------------------------------------------
+[debug] [2026-12-01T08:25:16.902Z] Command:       /usr/local/bin/node /Users/lekthehero/.npm-global/bin/firebase deploy --only functions,firestore:rules
+[debug] [2026-12-01T08:25:16.902Z] CLI Version:   15.37.0
+[debug] [2026-12-01T08:25:16.902Z] Platform:      darwin
+[debug] [2026-12-01T08:25:16.902Z] Node Version:  v24.18.0
+[debug] [2026-12-01T08:25:16.902Z] Detected Agent: unknown
+[debug] [2026-12-01T08:25:16.902Z] Time:          Tue Dec 01 2026 15:25:16 GMT+0700 (Indochina Time)
+[debug] [2026-12-01T08:25:16.902Z] ----------------------------------------------------------------------
+[debug] 
+[debug] [2026-12-01T08:25:17.773Z] > command requires scopes: ["email","openid","https://www.googleapis.com/auth/cloudplatformprojects.readonly","https://www.googleapis.com/auth/firebase","https://www.googleapis.com/auth/cloud-platform"]
+[debug] [2026-12-01T08:25:17.774Z] > authorizing via signed-in user (nattapol@nongki.ac.th)
+[debug] [2026-12-01T08:25:17.774Z] [iam] checking project np-learnlab for permissions ["cloudfunctions.functions.create","cloudfunctions.functions.delete","cloudfunctions.functions.get","cloudfunctions.functions.list","cloudfunctions.functions.update","cloudfunctions.operations.get","datastore.indexes.create","datastore.indexes.delete","datastore.indexes.list","datastore.indexes.update","firebase.projects.get"]
+[debug] [2026-12-01T08:25:17.784Z] Checked if tokens are valid: true, expires at: 1796116796313
+[debug] [2026-12-01T08:25:17.784Z] Checked if tokens are valid: true, expires at: 1796116796313
+[debug] [2026-12-01T08:25:17.784Z] >>> [apiv2][query] POST https://cloudresourcemanager.googleapis.com/v1/projects/np-learnlab:testIamPermissions [none]
+[debug] [2026-12-01T08:25:17.784Z] >>> [apiv2][(partial)header] POST https://cloudresourcemanager.googleapis.com/v1/projects/np-learnlab:testIamPermissions  x-goog-user-project=np-learnlab
+[debug] [2026-12-01T08:25:17.784Z] >>> [apiv2][body] POST https://cloudresourcemanager.googleapis.com/v1/projects/np-learnlab:testIamPermissions {"permissions":["cloudfunctions.functions.create","cloudfunctions.functions.delete","cloudfunctions.functions.get","cloudfunctions.functions.list","cloudfunctions.functions.update","cloudfunctions.operations.get","datastore.indexes.create","datastore.indexes.delete","datastore.indexes.list","datastore.indexes.update","firebase.projects.get"]}
+[debug] [2026-12-01T08:25:19.132Z] <<< [apiv2][status] POST https://cloudresourcemanager.googleapis.com/v1/projects/np-learnlab:testIamPermissions 200
+[debug] [2026-12-01T08:25:19.132Z] <<< [apiv2][body] POST https://cloudresourcemanager.googleapis.com/v1/projects/np-learnlab:testIamPermissions {"permissions":["cloudfunctions.functions.create","cloudfunctions.functions.delete","cloudfunctions.functions.get","cloudfunctions.functions.list","cloudfunctions.functions.update","cloudfunctions.operations.get","datastore.indexes.create","datastore.indexes.delete","datastore.indexes.list","datastore.indexes.update","firebase.projects.get"]}
+[debug] [2026-12-01T08:25:19.133Z] Checked if tokens are valid: true, expires at: 1796116796313
+[debug] [2026-12-01T08:25:19.133Z] Checked if tokens are valid: true, expires at: 1796116796313
+[debug] [2026-12-01T08:25:19.133Z] >>> [apiv2][query] POST https://iam.googleapis.com/v1/projects/np-learnlab/serviceAccounts/np-learnlab@appspot.gserviceaccount.com:testIamPermissions [none]
+[debug] [2026-12-01T08:25:19.133Z] >>> [apiv2][body] POST https://iam.googleapis.com/v1/projects/np-learnlab/serviceAccounts/np-learnlab@appspot.gserviceaccount.com:testIamPermissions {"permissions":["iam.serviceAccounts.actAs"]}
+[debug] [2026-12-01T08:25:20.600Z] <<< [apiv2][status] POST https://iam.googleapis.com/v1/projects/np-learnlab/serviceAccounts/np-learnlab@appspot.gserviceaccount.com:testIamPermissions 200
+[debug] [2026-12-01T08:25:20.600Z] <<< [apiv2][body] POST https://iam.googleapis.com/v1/projects/np-learnlab/serviceAccounts/np-learnlab@appspot.gserviceaccount.com:testIamPermissions {"permissions":["iam.serviceAccounts.actAs"]}
+[info] 
+[info] === Deploying to 'np-learnlab'...
+[info] 
+[info] i  deploying firestore, functions 
+[info] i  firestore: ensuring required API firestore.googleapis.com is enabled... 
+[info] i  firestore: ensuring required API firestore.googleapis.com is enabled... 
+[debug] [2026-12-01T08:25:20.608Z] Checked if tokens are valid: true, expires at: 1796116796313
+[debug] [2026-12-01T08:25:20.608Z] Checked if tokens are valid: true, expires at: 1796116796313
+[debug] [2026-12-01T08:25:20.608Z] >>> [apiv2][query] GET https://firestore.googleapis.com/v1/projects/np-learnlab/databases/(default) [none]
+[debug] [2026-12-01T08:25:22.140Z] <<< [apiv2][status] GET https://firestore.googleapis.com/v1/projects/np-learnlab/databases/(default) 200
+[debug] [2026-12-01T08:25:22.141Z] <<< [apiv2][body] GET https://firestore.googleapis.com/v1/projects/np-learnlab/databases/(default) {"name":"projects/np-learnlab/databases/(default)","uid":"4ff57825-b3b9-461d-9b28-9e245aac1645","createTime":"2026-09-07T07:26:50.961555Z","updateTime":"2026-09-07T07:26:50.961555Z","locationId":"nam5","type":"FIRESTORE_NATIVE","concurrencyMode":"PESSIMISTIC","versionRetentionPeriod":"3600s","earliestVersionTime":"2026-12-01T07:25:22.021175Z","appEngineIntegrationMode":"DISABLED","keyPrefix":"s","pointInTimeRecoveryEnablement":"POINT_IN_TIME_RECOVERY_DISABLED","deleteProtectionState":"DELETE_PROTECTION_DISABLED","databaseEdition":"STANDARD","freeTier":true,"realtimeUpdatesMode":"REALTIME_UPDATES_MODE_ENABLED","etag":"IOqh06PksZgDMIDIxamP4pcD"}
+[info] i  cloud.firestore: checking firestore.rules for compilation errors... 
+[debug] [2026-12-01T08:25:22.143Z] Checked if tokens are valid: true, expires at: 1796116796313
+[debug] [2026-12-01T08:25:22.143Z] Checked if tokens are valid: true, expires at: 1796116796313
+[debug] [2026-12-01T08:25:22.144Z] >>> [apiv2][query] POST https://firebaserules.googleapis.com/v1/projects/np-learnlab:test [none]
+[debug] [2026-12-01T08:25:22.144Z] >>> [apiv2][body] POST https://firebaserules.googleapis.com/v1/projects/np-learnlab:test [omitted]
