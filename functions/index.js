@@ -13,6 +13,7 @@
 
 const { onObjectFinalized } = require("firebase-functions/v2/storage");
 const { onDocumentUpdated } = require("firebase-functions/v2/firestore");
+const { onCall, HttpsError } = require("firebase-functions/v2/https");
 const { logger } = require("firebase-functions");
 const admin = require("firebase-admin");
 const { google } = require("googleapis");
@@ -198,55 +199,74 @@ exports.uploadToDrive = onObjectFinalized(
 // - เลขที่รูปแบบ NPL-{ปี พ.ศ.}-{ลำดับ 5 หลัก} เช่น NPL-2569-00001
 // - region ต้องตรงกับที่ตั้งของฐานข้อมูล Firestore (แก้ได้ถ้าไม่ตรง)
 // =========================================================
+// ออกเกียรติบัตรให้ enrollment ที่เรียนจบแล้ว (ใช้ร่วมกันทั้ง trigger อัตโนมัติ และปุ่ม "ขอรับเกียรติบัตร")
+// คืนค่า: certNo ที่ออก/มีอยู่แล้ว หรือ null ถ้าไม่ต้องออก (ยังไม่จบ / ผู้สอนปิดการออกใบ)
+async function issueCertificateFor(enrollRef) {
+  const db = admin.firestore();
+  const snap = await enrollRef.get();
+  if (!snap.exists) return null;
+  const after = snap.data();
+  if (after.status !== "completed") return null;
+  if (after.certificateNo) return after.certificateNo;
+
+  const [userSnap, courseSnap] = await Promise.all([
+    db.collection("users").doc(after.uid).get(),
+    db.collection("courses").doc(after.courseId).get()
+  ]);
+  const user = userSnap.exists ? userSnap.data() : {};
+  const course = courseSnap.exists ? courseSnap.data() : {};
+  const design = course.certificate || {};
+  if (design.enabled === false) return null; // ผู้สอนปิดการออกเกียรติบัตรของหลักสูตรนี้
+
+  const beYear = new Date().getFullYear() + 543;
+  const counterRef = db.collection("counters").doc(`certificates-${beYear}`);
+
+  return db.runTransaction(async (tx) => {
+    const fresh = await tx.get(enrollRef);
+    if (fresh.data().certificateNo) return fresh.data().certificateNo; // กันรันซ้ำ
+
+    const cSnap = await tx.get(counterRef);
+    const next = (cSnap.exists ? cSnap.data().last : 0) + 1;
+    const certNo = `NPL-${beYear}-${String(next).padStart(5, "0")}`;
+
+    tx.set(counterRef, { last: next });
+    tx.set(db.collection("certificates").doc(certNo), {
+      certificateNo: certNo,
+      enrollId: enrollRef.id,
+      uid: after.uid,
+      recipientName: user.name || after.uid,
+      courseId: after.courseId,
+      courseTitle: after.courseTitle || course.title || "",
+      instructorName: course.ownerName || "",
+      design, // สำเนาการตั้งค่า ณ วันที่ออก (แก้ภายหลังไม่กระทบใบที่ออกแล้ว)
+      completedAt: after.completedAt || admin.firestore.FieldValue.serverTimestamp(),
+      issuedAt: admin.firestore.FieldValue.serverTimestamp()
+    });
+    tx.update(enrollRef, { certificateNo: certNo, certificateUrl: `certificate.html?no=${certNo}` });
+    return certNo;
+  });
+}
+
 exports.issueCertificate = onDocumentUpdated(
   { document: "enrollments/{enrollId}", region: "us-east1" },
   async (event) => {
-    const before = event.data.before.data();
     const after = event.data.after.data();
-    if (!after || after.status !== "completed") return;
-    if (before && before.status === "completed") return; // ออกแล้ว/ไม่ได้เพิ่งจบ
-    if (after.certificateNo) return;
-
-    const db = admin.firestore();
-    const enrollRef = event.data.after.ref;
-    const [userSnap, courseSnap] = await Promise.all([
-      db.collection("users").doc(after.uid).get(),
-      db.collection("courses").doc(after.courseId).get()
-    ]);
-    const user = userSnap.exists ? userSnap.data() : {};
-    const course = courseSnap.exists ? courseSnap.data() : {};
-    const design = course.certificate || {};
-    if (design.enabled === false) return; // ผู้สอนปิดการออกเกียรติบัตรของหลักสูตรนี้
-
-    const beYear = new Date().getFullYear() + 543;
-    const counterRef = db.collection("counters").doc(`certificates-${beYear}`);
-
-    await db.runTransaction(async (tx) => {
-      const fresh = await tx.get(enrollRef);
-      if (fresh.data().certificateNo) return; // กันรันซ้ำ
-
-      const cSnap = await tx.get(counterRef);
-      const next = (cSnap.exists ? cSnap.data().last : 0) + 1;
-      const certNo = `NPL-${beYear}-${String(next).padStart(5, "0")}`;
-
-      tx.set(counterRef, { last: next });
-      tx.set(db.collection("certificates").doc(certNo), {
-        certificateNo: certNo,
-        enrollId: enrollRef.id,
-        uid: after.uid,
-        recipientName: user.name || after.uid,
-        courseId: after.courseId,
-        courseTitle: after.courseTitle || course.title || "",
-        instructorName: course.ownerName || "",
-        design, // สำเนาการตั้งค่าเกียรติบัตร ณ วันที่ออก (แก้ภายหลังไม่กระทบใบที่ออกแล้ว)
-        completedAt: after.completedAt || admin.firestore.FieldValue.serverTimestamp(),
-        issuedAt: admin.firestore.FieldValue.serverTimestamp()
-      });
-      tx.update(enrollRef, {
-        certificateNo: certNo,
-        certificateUrl: `certificate.html?no=${certNo}`
-      });
-    });
-    logger.info("issued certificate for", enrollRef.id);
+    if (!after || after.status !== "completed" || after.certificateNo) return;
+    const no = await issueCertificateFor(event.data.after.ref);
+    logger.info("issueCertificate", event.params.enrollId, no);
   }
 );
+
+// ผู้เรียนกด "ขอรับเกียรติบัตร" — ใช้กับคนที่จบก่อน deploy ระบบนี้ หรือกรณี trigger ตกหล่น
+exports.claimCertificate = onCall({ region: "us-east1" }, async (request) => {
+  if (!request.auth) throw new HttpsError("unauthenticated", "กรุณาเข้าสู่ระบบ");
+  const enrollId = request.data && request.data.enrollId;
+  if (!enrollId || typeof enrollId !== "string") throw new HttpsError("invalid-argument", "ไม่พบรหัสการสมัคร");
+  const ref = admin.firestore().collection("enrollments").doc(enrollId);
+  const snap = await ref.get();
+  if (!snap.exists || snap.data().uid !== request.auth.uid) throw new HttpsError("permission-denied", "ไม่มีสิทธิ์");
+  if (snap.data().status !== "completed") throw new HttpsError("failed-precondition", "ยังเรียนไม่จบหลักสูตร");
+  const certNo = await issueCertificateFor(ref);
+  if (!certNo) throw new HttpsError("failed-precondition", "หลักสูตรนี้ปิดการออกเกียรติบัตร");
+  return { certificateNo: certNo, certificateUrl: `certificate.html?no=${certNo}` };
+});

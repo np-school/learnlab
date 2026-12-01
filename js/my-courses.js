@@ -61,10 +61,31 @@ function renderList() {
       <div class="mc-action" style="display:flex;gap:8px;flex-wrap:wrap;">
         <a class="btn-primary" href="course-player.html?id=${e.courseId}"><i data-lucide="${done ? "rotate-ccw" : "play"}" style="width:14px;height:14px"></i>${done ? "ทบทวนบทเรียน" : "เข้าเรียน"}</a>
         ${done
-          ? `<button class="btn-secondary" ${e.certificateUrl ? `onclick="window.open('${e.certificateUrl}','_blank')"` : "disabled"}><i data-lucide="award" style="width:14px;height:14px"></i>${e.certificateUrl ? "ดูเกียรติบัตร" : "รอเกียรติบัตร"}</button>`
+          ? (e.certificateUrl
+              ? `<button class="btn-secondary" onclick="window.open('${e.certificateUrl}','_blank')"><i data-lucide="award" style="width:14px;height:14px"></i>ดูเกียรติบัตร</button>`
+              : `<button class="btn-secondary" id="claim_${e.id}" onclick="claimCertificate('${e.id}')"><i data-lucide="award" style="width:14px;height:14px"></i>ขอรับเกียรติบัตร</button>`)
           : ""}
       </div>
     </div>`;
   }).join("");
   lucide.createIcons();
+}
+
+
+// ออกเกียรติบัตรย้อนหลัง/ซ้ำ ผ่าน Cloud Function claimCertificate
+function claimCertificate(enrollId) {
+  const btn = document.getElementById("claim_" + enrollId);
+  if (btn) { btn.disabled = true; btn.textContent = "กำลังออกเกียรติบัตร..."; }
+  firebase.app().functions("us-east1").httpsCallable("claimCertificate")({ enrollId })
+    .then(res => {
+      const e = allEnrollments.find(x => x.id === enrollId);
+      if (e) { e.certificateNo = res.data.certificateNo; e.certificateUrl = res.data.certificateUrl; }
+      renderList();
+      showToast("ออกเกียรติบัตรเรียบร้อย", "success");
+    })
+    .catch(err => {
+      console.error(err);
+      showToast("ออกเกียรติบัตรไม่สำเร็จ: " + (err.message || err), "error");
+      renderList();
+    });
 }
