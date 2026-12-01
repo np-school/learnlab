@@ -46,7 +46,14 @@ function renderPortfolioHeader(user, profile) {
   document.getElementById("pfEmail").textContent = profile.email || user.email || "";
 }
 
+let achieveList = [];
+function viewAchieveCert(enrollId) {
+  const e = achieveList.find(x => x.id === enrollId);
+  if (e && e.certificateUrl) openCertificate(e.certificateUrl, { title: e.courseTitle });
+}
+
 function renderAchievements(completed) {
+  achieveList = completed;
   const gridEl = document.getElementById("achieveGrid");
   const emptyEl = document.getElementById("achieveEmpty");
 
@@ -78,12 +85,13 @@ function renderAchievements(completed) {
       <div class="achieve-action" style="display:flex;gap:8px;flex-wrap:wrap;">
         <a class="btn-secondary" href="course-player.html?id=${e.courseId}" style="font-size:12px;padding:8px 14px;"><i data-lucide="rotate-ccw" style="width:13px;height:13px"></i>ทบทวนบทเรียน</a>
         ${e.certificateUrl
-          ? `<button class="btn-primary" style="font-size:12px;padding:8px 14px;" onclick="window.open('${e.certificateUrl}','_blank')"><i data-lucide="award" style="width:13px;height:13px"></i>ดูเกียรติบัตร</button>`
+          ? `<button class="btn-primary" style="font-size:12px;padding:8px 14px;" onclick="viewAchieveCert('${e.id}')"><i data-lucide="award" style="width:13px;height:13px"></i>ดูเกียรติบัตร</button>`
           : `<button class="btn-secondary" style="font-size:12px;padding:8px 14px;" disabled><i data-lucide="clock" style="width:13px;height:13px"></i>รอเกียรติบัตร</button>`}
       </div>
     </div>`;
   }).join("");
   lucide.createIcons();
+  npStagger(gridEl);
 }
 
 function toggleEdit() {

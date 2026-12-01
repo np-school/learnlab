@@ -1,3 +1,5 @@
+document.getElementById("inProgressList").innerHTML = npSkeleton.rows(2);
+
 guardPage(["user"], (user, profile) => {
   renderShell("user", "dashboard.html", profile);
 
@@ -40,9 +42,11 @@ guardPage(["user"], (user, profile) => {
           </div>
         </div>`).join("");
       lucide.createIcons();
+      npStagger(listEl);
     }
   }, err => {
     console.error(err);
+    document.getElementById("inProgressList").innerHTML = "";
     document.getElementById("inProgressEmpty").style.display = "flex";
   });
 

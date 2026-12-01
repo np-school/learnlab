@@ -162,3 +162,14 @@ courses/{id}/lessons/{lessonId}  (type: 'quiz')
   - เก็บประวัติการทำ quiz แต่ละครั้งไว้ที่ `enrollments.quizAttempts` (ตอนนี้เก็บแค่ผลล่าสุด/สถานะผ่าน)
 - **เกียรติบัตร**: ยังไม่มีระบบออกเกียรติบัตรอัตโนมัติ ต้องเพิ่ม logic อัปเดต `certificateUrl` เมื่อ
   `status` เปลี่ยนเป็น `completed` (คล้ายรูปแบบอัปโหลดไฟล์ผ่าน Cloud Function ของโปรเจกต์ NP-TCAS Verified)
+
+---
+
+## อัปเดต: การไหลของการเรียน / popup เกียรติบัตร / อนิเมชัน
+
+- `shared/motion.css`, `shared/motion.js` — อนิเมชันเปลี่ยนหน้า (View Transitions + fallback), สเกเลตันโหลด, การ์ดโผล่ไล่ทีละใบ, สไตล์ popup และแถบปุ่มหน้าเรียน (ปิดอนิเมชันอัตโนมัติเมื่อผู้ใช้ตั้งค่า "ลดการเคลื่อนไหว")
+- `shared/cert-modal.js` — `openCertificate(url)` เปิดเกียรติบัตรเป็น popup พร้อมปุ่มดาวน์โหลด PDF / รูปภาพ / พิมพ์
+- `certificate.html` — เพิ่มโหมด `?popup=1` และฟังก์ชัน `downloadCertificate('pdf'|'png')` (โหลด html2canvas + jsPDF จาก cdnjs เมื่อใช้งาน)
+- `js/course-player.js` — เรียนจบ → ไปบทถัดไปอัตโนมัติ, ผ่านแบบทดสอบ → นับถอยหลังไปบทถัดไป, เปิดบทที่ค้างอยู่ต่อจากเดิม, popup เมื่อเรียนจบหลักสูตร
+
+ไม่ต้อง deploy Cloud Functions ใหม่ (ใช้ `issueCertificate` / `claimCertificate` เดิม)

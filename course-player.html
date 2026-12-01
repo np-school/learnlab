@@ -12,6 +12,8 @@
 <link href="https://fonts.googleapis.com/css2?family=Sarabun:wght@400;500;600;700;800&display=swap" rel="stylesheet">
 <link href="shared/styles.css" rel="stylesheet">
 <link href="shared/oneui.css" rel="stylesheet">
+<link href="shared/motion.css" rel="stylesheet">
+<script src="shared/motion.js"></script>
 <script src="https://unpkg.com/lucide@1.24.0"></script>
 </head>
 <body>
@@ -52,15 +54,19 @@
           <div class="progress-track"><div class="progress-fill" id="progressFill" style="width:0%"></div></div>
         </div>
         <span class="badge sky" id="progressBadge">กำลังเรียน</span>
+        <span id="progressActions"></span>
       </div>
     </div>
 
-    <div id="playerLoading" class="empty-state"><i data-lucide="loader" style="width:26px;height:26px"></i><div style="margin-top:8px;">กำลังโหลดเนื้อหาหลักสูตร...</div></div>
-
-    <div id="playerLayout" class="player-layout" style="display:none;">
+    <div id="playerLayout" class="player-layout">
       <div class="player-lessons" id="lessonNav"></div>
       <div class="player-main" id="lessonContent"></div>
     </div>
+    <script>
+      // โครงเปล่าระหว่างรอข้อมูล (เห็นทันทีที่หน้าขึ้น ไม่เห็นหน้าว่าง)
+      document.getElementById("lessonNav").innerHTML = npSkeleton.lessons(5);
+      document.getElementById("lessonContent").innerHTML = npSkeleton.content();
+    </script>
 
   </div>
 </div>
@@ -69,9 +75,11 @@
 <script src="https://www.gstatic.com/firebasejs/10.8.0/firebase-auth-compat.js"></script>
 <script src="https://www.gstatic.com/firebasejs/10.8.0/firebase-firestore-compat.js"></script>
 <script src="https://www.gstatic.com/firebasejs/10.8.0/firebase-storage-compat.js"></script>
+<script src="https://www.gstatic.com/firebasejs/10.8.0/firebase-functions-compat.js"></script>
 <script src="shared/firebase-init.js"></script>
 <script src="shared/auth-guard.js"></script>
 <script src="shared/menu.js"></script>
+<script src="shared/cert-modal.js"></script>
 <script src="js/course-player.js"></script>
 </body>
 </html>

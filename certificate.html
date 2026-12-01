@@ -45,6 +45,16 @@
   .sign img{height:56px;max-width:220px;object-fit:contain;mix-blend-mode:multiply;display:block;margin:0 auto 2px;}
   .sign .sp{height:56px;}
   .paper{-webkit-print-color-adjust:exact;print-color-adjust:exact;}
+  .toolbar button:disabled{opacity:.6;cursor:wait;}
+  .toolbar button.ghost{background:#fff;color:var(--accent);border:1px solid #cfd6ea;}
+  .paper{animation:paperIn .5s cubic-bezier(.22,.9,.3,1) both;}
+  @keyframes paperIn{from{opacity:0;transform:translateY(8px);}to{opacity:1;}}
+  @media (prefers-reduced-motion:reduce){.paper{animation:none;}}
+  /* โหมด popup (ฝังใน iframe ของหน้าเว็บหลัก): เต็มกรอบ ไม่มีแถบเครื่องมือ/เงา/แถบสถานะ */
+  html.popup,html.popup body{background:transparent;overflow:hidden;height:100%;}
+  html.popup .toolbar,html.popup .status{display:none !important;}
+  html.popup .stage{padding:0;}
+  html.popup .paper{box-shadow:none;animation:none;}
   @page{size:A4 landscape;margin:0;}
   @media print{
     body{background:#fff;} .toolbar,.status{display:none;}
@@ -55,7 +65,9 @@
 <body>
 
 <div class="toolbar" id="toolbar" style="display:none;">
-  <button onclick="window.print()">พิมพ์ / บันทึกเป็น PDF</button>
+  <button id="btnPdf" onclick="runDownload(this,'pdf')">ดาวน์โหลด PDF</button>
+  <button class="ghost" id="btnPng" onclick="runDownload(this,'png')">บันทึกเป็นรูปภาพ</button>
+  <button class="ghost" onclick="window.print()">พิมพ์</button>
   <a class="ghost" href="my-courses.html">กลับไปการอบรมของฉัน</a>
 </div>
 <div class="status" id="status">กำลังตรวจสอบเกียรติบัตร...</div>
@@ -104,7 +116,8 @@ const el = id => document.getElementById(id);
 const statusEl = el("status");
 
 function fit(){ // ย่อกระดาษให้พอดีความกว้างจอ
-  const p = el("paper"), k = Math.min(1, (window.innerWidth - 16) / 1123);
+  const popup = document.documentElement.classList.contains("popup");
+  const p = el("paper"), k = popup ? (window.innerWidth / 1123) : Math.min(1, (window.innerWidth - 16) / 1123);
   p.style.transform = "scale(" + k + ")";
   p.style.marginBottom = (794 * (k - 1)) + "px";
   p.style.marginLeft = ((1123 * (k - 1)) / 2) + "px";
@@ -138,10 +151,111 @@ function render(c, design, verifyNo) {
   el("paper").style.display = "block";
   el("toolbar").style.display = "flex";
   fit(); window.addEventListener("resize", fit);
+  window.__certData = c;
+  notifyParent({ type: "cert-ready", no: c.certificateNo, name: c.recipientName, course: c.courseTitle });
+}
+
+// ===== ส่งสถานะกลับไปให้หน้าที่ฝัง popup =====
+function notifyParent(msg) {
+  if (window.parent && window.parent !== window) { try { window.parent.postMessage(msg, location.origin); } catch (e) {} }
+}
+
+// ===== ดาวน์โหลดเป็น PDF / PNG (วาดจากหน้าเกียรติบัตรจริง) =====
+const LIBS = {
+  h2c: "https://cdnjs.cloudflare.com/ajax/libs/html2canvas/1.4.1/html2canvas.min.js",
+  pdf: "https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js"
+};
+const libCache = {};
+function loadScript(src) {
+  if (!libCache[src]) libCache[src] = new Promise((res, rej) => {
+    const sc = document.createElement("script");
+    sc.src = src; sc.onload = res; sc.onerror = () => { delete libCache[src]; rej(new Error("โหลดไลบรารีไม่สำเร็จ")); };
+    document.head.appendChild(sc);
+  });
+  return libCache[src];
+}
+// เตรียมไลบรารีล่วงหน้าตอนว่าง เพื่อให้กดดาวน์โหลดแล้วได้ไฟล์เร็ว
+function warmUpLibs() { const f = () => { loadScript(LIBS.h2c).catch(() => {}); loadScript(LIBS.pdf).catch(() => {}); };
+  (window.requestIdleCallback || setTimeout)(f, 1200); }
+
+// รูปจากโดเมนอื่น (พื้นหลัง/โลโก้/ลายเซ็น) ต้องแปลงเป็น data URL ก่อน ไม่งั้นแคนวาสจะถูกบล็อก
+// ถ้าแปลงไม่ได้ (เซิร์ฟเวอร์รูปไม่เปิด CORS) → คืนค่า null เพื่อให้ผู้เรียกสลับไปใช้หน้าต่างพิมพ์แทน
+async function inlineCrossOriginImages(paper) {
+  const map = new Map(), imgs = Array.from(paper.querySelectorAll("img")).filter(i => i.getAttribute("src") && i.style.display !== "none");
+  for (const img of imgs) {
+    const src = img.currentSrc || img.src;
+    if (src.startsWith("data:") || new URL(src, location.href).origin === location.origin) continue;
+    try {
+      const r = await fetch(src, { mode: "cors", credentials: "omit" });
+      if (!r.ok) throw new Error("http " + r.status);
+      const blob = await r.blob();
+      const dataUrl = await new Promise((res, rej) => { const fr = new FileReader(); fr.onload = () => res(fr.result); fr.onerror = rej; fr.readAsDataURL(blob); });
+      map.set(img, dataUrl);
+    } catch (e) { return null; }
+  }
+  return map;
+}
+
+async function renderCanvas() {
+  await Promise.all([loadScript(LIBS.h2c), document.fonts && document.fonts.ready]);
+  const paper = el("paper");
+  const imgMap = await inlineCrossOriginImages(paper);
+  if (!imgMap) return null;
+  const live = Array.from(paper.querySelectorAll("img"));
+  return window.html2canvas(paper, {
+    scale: 2, backgroundColor: "#ffffff", useCORS: true, logging: false,
+    width: 1123, height: 794, windowWidth: 1300, windowHeight: 900, scrollX: 0, scrollY: 0,
+    onclone: doc => {
+      const p = doc.getElementById("paper");
+      p.style.transform = "none"; p.style.margin = "0"; p.style.boxShadow = "none"; p.style.animation = "none";
+      const st = doc.querySelector(".stage"); if (st) { st.style.display = "block"; st.style.padding = "0"; }
+      doc.documentElement.style.overflow = "visible"; doc.body.style.overflow = "visible";
+      const cl = Array.from(p.querySelectorAll("img"));
+      live.forEach((img, i) => { if (imgMap.has(img) && cl[i]) cl[i].src = imgMap.get(img); });
+    }
+  });
+}
+
+function saveBlob(blob, name) {
+  const a = document.createElement("a");
+  a.href = URL.createObjectURL(blob); a.download = name;
+  document.body.appendChild(a); a.click(); a.remove();
+  setTimeout(() => URL.revokeObjectURL(a.href), 4000);
+}
+
+// kind: 'pdf' | 'png' — คืนค่า { ok:true } หรือ { fallback:true } เมื่อต้องใช้หน้าต่างพิมพ์แทน
+window.downloadCertificate = async function (kind) {
+  const c = window.__certData;
+  if (!c) throw new Error("เกียรติบัตรยังโหลดไม่เสร็จ");
+  const base = "certificate-" + (c.certificateNo || "preview");
+  const canvas = await renderCanvas();
+  if (!canvas) { window.focus(); window.print(); return { fallback: true }; }
+  if (kind === "png") {
+    const blob = await new Promise(res => canvas.toBlob(res, "image/png"));
+    saveBlob(blob, base + ".png");
+    return { ok: true };
+  }
+  await loadScript(LIBS.pdf);
+  const pdf = new window.jspdf.jsPDF({ orientation: "landscape", unit: "mm", format: "a4" });
+  pdf.addImage(canvas.toDataURL("image/jpeg", 0.95), "JPEG", 0, 0, 297, 210);
+  pdf.save(base + ".pdf");
+  return { ok: true };
+};
+
+// ปุ่มบนแถบเครื่องมือของหน้าเต็ม
+async function runDownload(btn, kind) {
+  const old = btn.textContent; btn.disabled = true; btn.textContent = "กำลังสร้างไฟล์...";
+  try {
+    const r = await window.downloadCertificate(kind);
+    if (r && r.fallback) { statusEl.textContent = "ไม่สามารถสร้างไฟล์ตรง ๆ ได้ — เลือก “บันทึกเป็น PDF” ในหน้าต่างพิมพ์แทน"; statusEl.className = "status err"; }
+  } catch (e) { console.error(e); statusEl.textContent = "ดาวน์โหลดไม่สำเร็จ ลองกด “พิมพ์” แล้วเลือกบันทึกเป็น PDF"; statusEl.className = "status err"; }
+  btn.disabled = false; btn.textContent = old;
 }
 
 (async function(){
   const q = new URLSearchParams(location.search);
+  if (q.get("popup")) document.documentElement.classList.add("popup");
+  warmUpLibs();
   const preview = (q.get("preview") || "").trim();
   if (q.get("embed")) { // โหมดฝังใน popup: รับค่าจากหน้าแก้ไขหลักสูตรผ่าน postMessage
     el("toolbar").querySelector("a").style.display = "none";
@@ -170,7 +284,7 @@ function render(c, design, verifyNo) {
     return;
   }
 
-  if (!no) { statusEl.textContent = "ไม่พบเลขที่เกียรติบัตรในลิงก์"; statusEl.className = "status err"; return; }
+  if (!no) { statusEl.textContent = "ไม่พบเลขที่เกียรติบัตรในลิงก์"; statusEl.className = "status err"; notifyParent({ type: "cert-error", message: "ไม่พบเลขที่เกียรติบัตรในลิงก์" }); return; }
   try {
     const snap = await db.collection("certificates").doc(no).get();
     if (!snap.exists) throw new Error("not-found");
@@ -182,6 +296,7 @@ function render(c, design, verifyNo) {
   } catch (e) {
     statusEl.textContent = "ไม่พบเกียรติบัตรเลขที่ " + no + " ในระบบ";
     statusEl.className = "status err";
+    notifyParent({ type: "cert-error", message: "ไม่พบเกียรติบัตรเลขที่ " + no + " ในระบบ" });
   }
 })();
 </script>

@@ -1,0 +1,215 @@
+/* =========================================================
+   NP-LearnLab — อนิเมชัน / การโหลด / popup / เมนูหน้าเรียน
+   โหลดต่อจาก oneui.css ทุกหน้า (ถ้าไม่ต้องการ เอาบรรทัด <link ... motion.css> ออกได้)
+   ทุกอนิเมชันปิดอัตโนมัติเมื่อเครื่องตั้งค่า "ลดการเคลื่อนไหว" (prefers-reduced-motion)
+   ========================================================= */
+:root{ --ease-out:cubic-bezier(.22,.9,.3,1); --ease-io:cubic-bezier(.65,0,.35,1); }
+
+/* ───────── 1) เปลี่ยนหน้าให้ลื่น ─────────
+   เบราว์เซอร์ใหม่ (Chrome/Edge 126+, Safari 18.2+): ใช้ View Transitions — แถบบนและเมนูข้างอยู่นิ่ง เนื้อหาเฟดสลับ
+   เบราว์เซอร์อื่น: html.no-vt → เนื้อหาเฟดเข้า/ออกด้วย JS (shared/motion.js) */
+@view-transition{ navigation:auto; }
+::view-transition-old(root){ animation:vtOut .16s ease both; }
+::view-transition-new(root){ animation:vtIn .34s var(--ease-out) both; }
+@keyframes vtOut{ to{ opacity:0; } }
+@keyframes vtIn{ from{ opacity:0; transform:translateY(8px); } to{ opacity:1; transform:none; } }
+.navbar{ view-transition-name:np-navbar; }
+@media (min-width:901px){ .sidebar{ view-transition-name:np-sidebar; } }
+.float-tabbar{ view-transition-name:np-tabbar; }
+::view-transition-group(np-navbar),::view-transition-group(np-sidebar),::view-transition-group(np-tabbar){ animation-duration:.2s; }
+
+html.no-vt .content{ animation:pageIn .36s var(--ease-out) both; }
+html.no-vt body.leaving .content{ opacity:0; transform:translateY(-6px); transition:opacity .15s ease,transform .15s ease; }
+@keyframes pageIn{ from{ opacity:0; transform:translateY(10px); } to{ opacity:1; transform:none; } }
+
+/* ───────── 2) หน้าจอโหลดแรกเข้า: จางหาย ไม่กระตุก ───────── */
+#loadingOverlay{ transition:opacity .35s ease,visibility .35s; }
+#loadingOverlay.hide{ display:flex; opacity:0; visibility:hidden; pointer-events:none; }
+.spinner{ animation-duration:.75s; }
+
+/* ───────── 3) สเกเลตัน (โครงเปล่าเรืองแสงระหว่างรอข้อมูล) ───────── */
+.skeleton,.sk{
+  background:linear-gradient(100deg,#eceff6 30%,#f8f9fd 50%,#eceff6 70%);
+  background-size:300% 100%; animation:shimmer 1.35s linear infinite; border-radius:12px;
+}
+@keyframes shimmer{ from{ background-position:100% 0; } to{ background-position:0 0; } }
+.sk-line{ height:12px; border-radius:8px; }
+.sk-card{ display:flex; align-items:center; gap:16px; background:#fff; border-radius:var(--r-xl,24px); padding:16px 18px; margin-bottom:12px; box-shadow:var(--shadow-1,0 1px 3px rgba(16,24,48,.06)); }
+.sk-card .sk-ico{ width:46px; height:46px; border-radius:16px; flex-shrink:0; }
+.sk-card .sk-body{ flex:1; display:flex; flex-direction:column; gap:9px; }
+.sk-grid-card{ background:#fff; border-radius:var(--r-xl,24px); overflow:hidden; box-shadow:var(--shadow-1,0 1px 3px rgba(16,24,48,.06)); }
+.sk-grid-card .sk-cover{ height:132px; border-radius:0; }
+.sk-grid-card .sk-body{ padding:16px; display:flex; flex-direction:column; gap:10px; }
+
+/* ───────── 4) การ์ด/รายการโผล่ไล่ทีละใบ ───────── */
+.stagger-in > *{ animation:riseIn .46s var(--ease-out) both; animation-delay:calc(var(--i,0) * 55ms); }
+@keyframes riseIn{ from{ opacity:0; transform:translateY(14px) scale(.985); } to{ opacity:1; transform:none; } }
+
+/* ───────── 5) ความคืบหน้า / ปุ่ม / สถานะ ───────── */
+.progress-fill{ transition:width .7s var(--ease-out); }
+.btn-primary,.btn-secondary,.btn-next{ transition:transform .18s var(--ease-out),background .18s,box-shadow .18s,opacity .18s; }
+.btn-next:active{ transform:scale(.97); }
+button[disabled],.btn-primary[disabled],.btn-secondary[disabled]{ opacity:.55; cursor:not-allowed; box-shadow:none; }
+.btn-busy{ position:relative; pointer-events:none; color:transparent !important; }
+.btn-busy > *{ opacity:0; }
+.btn-busy::after{ content:""; position:absolute; inset:0; margin:auto; width:18px; height:18px; border-radius:50%;
+  border:2.5px solid rgba(255,255,255,.45); border-top-color:#fff; animation:spin .7s linear infinite; }
+.btn-secondary.btn-busy::after{ border-color:rgba(0,0,0,.15); border-top-color:var(--accent); }
+.toast-item{ transition:opacity .25s var(--ease-out),transform .3s var(--ease-out); }
+.toast-item.show{ opacity:1; transform:none; }
+.toast-item.success{ background:#17824c; }
+.toast-item.error{ background:#c9302a; }
+
+/* ───────── 6) popup (ใช้ร่วม: เกียรติบัตร / เรียนจบหลักสูตร) ───────── */
+.np-modal-overlay{
+  position:fixed; inset:0; z-index:3000; display:flex; align-items:center; justify-content:center; padding:20px;
+  background:rgba(12,16,32,.5); -webkit-backdrop-filter:blur(8px); backdrop-filter:blur(8px);
+  opacity:0; transition:opacity .22s ease;
+}
+.np-modal-overlay.show{ opacity:1; }
+.np-modal{
+  background:#fff; border-radius:30px; box-shadow:0 30px 80px rgba(10,15,40,.35);
+  width:100%; max-width:560px; max-height:calc(100vh - 40px); max-height:calc(100dvh - 40px);
+  display:flex; flex-direction:column; overflow:hidden;
+  transform:translateY(18px) scale(.97); opacity:0; transition:transform .32s var(--ease-out),opacity .22s ease;
+}
+.np-modal-overlay.show .np-modal{ transform:none; opacity:1; }
+.np-modal-head{ display:flex; align-items:center; gap:14px; padding:18px 20px 14px 26px; }
+.np-modal-title{ font-size:18px; font-weight:800; line-height:1.25; }
+.np-modal-sub{ font-size:12.5px; color:var(--text2); margin-top:2px; display:flex; align-items:center; gap:6px; flex-wrap:wrap; }
+.np-modal-close{ margin-left:auto; flex-shrink:0; width:38px; height:38px; border-radius:14px; border:none; background:var(--bg-alt); color:var(--text);
+  display:flex; align-items:center; justify-content:center; cursor:pointer; transition:background .15s,transform .15s var(--ease-out); }
+.np-modal-close:hover{ background:#e1e5f0; transform:rotate(90deg); }
+.np-modal-close:focus-visible,.np-modal button:focus-visible{ outline:3px solid rgba(47,125,246,.45); outline-offset:2px; }
+.np-modal-body{ padding:0 26px 8px; overflow-y:auto; }
+.np-modal-actions{ display:flex; gap:10px; flex-wrap:wrap; justify-content:center; padding:16px 22px 22px; }
+.np-modal-actions .btn-primary,.np-modal-actions .btn-secondary{ display:inline-flex; align-items:center; gap:8px; justify-content:center; }
+@media (max-width:640px){
+  .np-modal-overlay{ align-items:flex-end; padding:0; }
+  .np-modal{ max-width:none; border-radius:30px 30px 0 0; transform:translateY(60px); }
+  .np-modal-actions .btn-primary,.np-modal-actions .btn-secondary{ flex:1 1 100%; }
+}
+
+/* popup เกียรติบัตร */
+.np-modal.cert-modal{ max-width:1120px; }
+.cert-stage{
+  position:relative; margin:0 auto 4px;
+  width:min(calc(100% - 40px), calc((100vh - 230px) * 1.4144)); width:min(calc(100% - 40px), calc((100dvh - 230px) * 1.4144));
+  min-width:260px; aspect-ratio:1123 / 794; border-radius:14px; overflow:hidden;
+  background:var(--bg-alt); box-shadow:0 0 0 1px var(--border),0 12px 30px rgba(16,24,48,.12);
+}
+.cert-stage iframe{ position:absolute; inset:0; width:100%; height:100%; border:0; background:#fff; opacity:0; transition:opacity .45s ease; }
+.cert-stage.ready iframe{ opacity:1; }
+.cert-stage .cert-skel{ position:absolute; inset:0; display:flex; flex-direction:column; align-items:center; justify-content:center; gap:12px; color:var(--text3); font-weight:700; font-size:13px; transition:opacity .3s ease; }
+.cert-stage.ready .cert-skel{ opacity:0; pointer-events:none; }
+.cert-stage.failed iframe{ display:none; }
+.cert-ok{ display:inline-flex; align-items:center; gap:4px; color:var(--c-green-deep); font-weight:800; }
+.cert-err-box{ position:absolute; inset:0; display:none; flex-direction:column; align-items:center; justify-content:center; gap:8px; text-align:center; padding:24px; color:var(--c-red-deep); font-weight:700; }
+.cert-stage.failed .cert-err-box{ display:flex; }
+.cert-stage.failed .cert-skel{ display:none; }
+
+/* popup เรียนจบหลักสูตร */
+.np-modal.done-modal{ max-width:480px; text-align:center; }
+.done-hero{ padding:34px 26px 4px; position:relative; }
+.done-badge{ width:92px; height:92px; margin:0 auto 14px; border-radius:50%; display:flex; align-items:center; justify-content:center;
+  background:linear-gradient(135deg,#ffe9a8,#ffc94d); color:#8a5a00; box-shadow:0 14px 34px rgba(255,185,40,.45);
+  animation:badgePop .7s var(--ease-out) both .12s; }
+@keyframes badgePop{ 0%{ transform:scale(.3) rotate(-18deg); opacity:0; } 60%{ transform:scale(1.12) rotate(4deg); opacity:1; } 100%{ transform:none; } }
+.done-title{ font-size:22px; font-weight:800; margin:0 0 6px; }
+.done-course{ font-size:14px; color:var(--text2); line-height:1.5; padding:0 6px; }
+.done-confetti{ position:absolute; inset:0; overflow:hidden; pointer-events:none; }
+.done-confetti i{ position:absolute; top:-12px; width:8px; height:14px; border-radius:2px; opacity:0; animation:confetti 1.9s var(--ease-io) forwards; }
+@keyframes confetti{ 0%{ opacity:1; transform:translateY(0) rotate(0); } 100%{ opacity:0; transform:translateY(300px) rotate(520deg); } }
+.done-cert-wait{ display:inline-flex; align-items:center; gap:8px; font-size:13px; color:var(--text2); font-weight:700; }
+
+/* ───────── 7) หน้าเรียน: เมนูบทเรียน + ปุ่มไปต่อ ───────── */
+.lesson-nav-head{ display:flex; align-items:center; gap:10px; padding:8px 8px 10px; }
+.lesson-nav-head .ttl{ font-size:13px; font-weight:800; }
+.lesson-nav-head .cnt{ margin-left:auto; font-size:11.5px; font-weight:800; color:var(--c-green-deep); background:var(--c-green-tint); padding:3px 10px; border-radius:100px; }
+.lesson-nav-toggle{ display:none; }
+.player-lesson-btn{ transition:background .2s,transform .2s var(--ease-out),opacity .2s; position:relative; }
+.player-lesson-btn:not(.locked):hover{ transform:translateX(-2px); }
+.player-lesson-btn.active{ box-shadow:inset 0 0 0 1.5px rgba(47,125,246,.35); }
+.player-lesson-btn.active .player-lesson-status:not(.done){ background:var(--accent); color:#fff; }
+.player-lesson-status{ font-size:12px; font-weight:800; transition:background .25s,color .25s,transform .3s var(--ease-out); }
+.player-lesson-status.done.just{ animation:checkPop .45s var(--ease-out); }
+@keyframes checkPop{ 0%{ transform:scale(.5); } 60%{ transform:scale(1.25); } 100%{ transform:none; } }
+.lesson-state{ display:inline-block; font-size:10px; font-weight:800; padding:1px 7px; border-radius:100px; margin-right:6px; vertical-align:1px; }
+.lesson-state.now{ background:var(--accent-tint); color:var(--accent-dark); }
+.lesson-state.done{ background:var(--c-green-tint); color:var(--c-green-deep); }
+.lesson-state.lock{ background:var(--bg-alt); color:var(--text3); }
+
+#lessonContent{ will-change:opacity,transform; }
+#lessonContent.lesson-leave{ opacity:0; transform:translateX(-18px); transition:opacity .14s ease,transform .14s ease; }
+#lessonContent.lesson-leave.back{ transform:translateX(18px); }
+#lessonContent.lesson-in{ animation:lessonIn .4s var(--ease-out) both; }
+#lessonContent.lesson-in.back{ animation-name:lessonInBack; }
+@keyframes lessonIn{ from{ opacity:0; transform:translateX(26px); } to{ opacity:1; transform:none; } }
+@keyframes lessonInBack{ from{ opacity:0; transform:translateX(-26px); } to{ opacity:1; transform:none; } }
+
+.lesson-head{ display:flex; align-items:center; gap:8px; flex-wrap:wrap; margin-bottom:10px; }
+.lesson-step-pill{ font-size:12px; font-weight:800; padding:5px 12px; border-radius:100px; background:var(--accent); color:#fff; }
+.lesson-head .player-type-badge{ margin-bottom:0; }
+.lesson-head .lesson-done-tag{ margin-left:auto; display:inline-flex; align-items:center; gap:5px; font-size:12px; font-weight:800; color:var(--c-green-deep); }
+
+/* แถบปุ่มท้ายบทเรียน: ติดขอบล่างจอ กดไปต่อได้ทันทีไม่ต้องเลื่อนลงสุด */
+.player-lesson-footer{
+  position:sticky; bottom:14px; z-index:20; margin-top:26px; padding:12px 14px; border-top:none; border-radius:24px;
+  background:rgba(255,255,255,.88); -webkit-backdrop-filter:blur(14px) saturate(1.6); backdrop-filter:blur(14px) saturate(1.6);
+  box-shadow:0 0 0 1px var(--border),0 12px 32px rgba(16,24,48,.12);
+}
+.footer-left{ display:flex; align-items:center; gap:10px; flex-wrap:wrap; min-width:0; }
+.footer-hint{ font-size:12.5px; color:var(--text2); font-weight:700; }
+.btn-ghost{ display:inline-flex; align-items:center; gap:6px; background:transparent; border:none; color:var(--text2); font-weight:800; font-size:13px; padding:10px 14px; border-radius:100px; cursor:pointer; transition:background .15s,color .15s; }
+.btn-ghost:hover{ background:var(--bg-alt); color:var(--text); }
+.btn-next{ border-radius:100px; padding:12px 12px 12px 22px; box-shadow:0 8px 20px rgba(47,125,246,.28); }
+.btn-next:hover{ transform:translateY(-1px); }
+.btn-next > svg:last-child,.btn-next > i:last-child{ background:rgba(255,255,255,.22); border-radius:50%; width:28px !important; height:28px !important; padding:6px; transition:transform .25s var(--ease-out); }
+.btn-next:hover > svg:last-child,.btn-next:hover > i:last-child{ transform:translateX(3px); }
+.btn-next.finish{ background:linear-gradient(135deg,#1c9a5b,#18b76a); box-shadow:0 8px 20px rgba(28,154,91,.3); }
+.btn-next.is-busy{ pointer-events:none; opacity:.85; }
+
+/* ผลแบบทดสอบ + นับถอยหลังไปบทถัดไป */
+.player-quiz-result{ display:flex; flex-direction:column; gap:10px; border-radius:20px; padding:16px 18px; animation:riseIn .45s var(--ease-out) both; }
+.pqr-top{ display:flex; align-items:center; gap:12px; font-weight:800; }
+.pqr-ico{ width:38px; height:38px; border-radius:50%; display:flex; align-items:center; justify-content:center; flex-shrink:0; background:#fff; }
+.pqr-sub{ font-size:12.5px; font-weight:700; opacity:.9; }
+.auto-advance{ display:flex; flex-direction:column; gap:8px; padding-top:4px; }
+.auto-advance-row{ display:flex; align-items:center; gap:10px; flex-wrap:wrap; font-size:12.5px; font-weight:700; }
+.auto-advance-track{ height:6px; border-radius:100px; background:rgba(28,154,91,.18); overflow:hidden; }
+.auto-advance-bar{ height:100%; width:100%; border-radius:100px; background:var(--c-green-deep); transform-origin:left; animation:countdown 3.5s linear forwards; }
+@keyframes countdown{ from{ transform:scaleX(1); } to{ transform:scaleX(0); } }
+.auto-advance .link-btn{ background:none; border:none; padding:0; font:inherit; font-weight:800; color:var(--c-green-deep); text-decoration:underline; cursor:pointer; }
+.player-quiz-opt{ transition:border-color .15s,background .15s,transform .15s var(--ease-out); }
+.player-quiz-opt:active{ transform:scale(.99); }
+.player-quiz-q.unanswered{ animation:shake .4s ease; box-shadow:0 0 0 2px rgba(208,52,44,.35); }
+@keyframes shake{ 20%,60%{ transform:translateX(-5px); } 40%,80%{ transform:translateX(5px); } }
+.quiz-counter{ font-size:12.5px; font-weight:800; color:var(--text2); display:inline-flex; align-items:center; gap:8px; }
+.quiz-counter .mini{ width:70px; height:6px; border-radius:100px; background:var(--bg-alt); overflow:hidden; }
+.quiz-counter .mini i{ display:block; height:100%; background:var(--accent); border-radius:100px; transition:width .3s var(--ease-out); }
+
+/* มือถือ: เมนูบทเรียนพับเก็บ เหลือแถบเดียวบอกว่าอยู่บทไหน */
+@media (max-width:860px){
+  .player-lessons{ padding:8px; position:sticky; top:70px; z-index:30; max-height:none; overflow:visible;
+    -webkit-backdrop-filter:blur(14px); backdrop-filter:blur(14px); background:rgba(255,255,255,.92); }
+  .lesson-nav-head{ display:none; }
+  .lesson-nav-toggle{ display:flex; align-items:center; gap:10px; width:100%; border:none; background:none; padding:8px 10px; text-align:left; cursor:pointer; font-family:inherit; color:var(--text); }
+  .lesson-nav-toggle .t{ flex:1; min-width:0; }
+  .lesson-nav-toggle .t b{ display:block; font-size:13px; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+  .lesson-nav-toggle .t span{ font-size:11px; color:var(--text2); font-weight:700; }
+  .lesson-nav-toggle .chev{ transition:transform .25s var(--ease-out); color:var(--text3); }
+  .player-lessons.open .lesson-nav-toggle .chev{ transform:rotate(180deg); }
+  .player-lesson-list{ display:grid; grid-template-rows:0fr; transition:grid-template-rows .3s var(--ease-out); }
+  .player-lessons.open .player-lesson-list{ grid-template-rows:1fr; }
+  .player-lesson-list > div{ overflow:hidden; min-height:0; }
+  .player-lessons.open .player-lesson-list > div{ max-height:52vh; overflow-y:auto; padding-top:6px; }
+  .player-lesson-footer{ bottom:calc(92px + env(safe-area-inset-bottom,0px)); }
+  .btn-next{ flex:1; justify-content:space-between; }
+  .player-lesson-footer .footer-left{ width:100%; }
+}
+@media (min-width:861px){ .player-lesson-list > div{ display:block; } }
+
+@media (prefers-reduced-motion:reduce){
+  *,*::before,*::after{ animation-duration:.01ms !important; animation-iteration-count:1 !important; transition-duration:.01ms !important; scroll-behavior:auto !important; }
+  .skeleton,.sk{ animation:none; }
+}

@@ -2,6 +2,9 @@ let currentUser = null;
 let allCourses = [];
 let myEnrolledIds = new Set();
 
+// โครงเปล่าระหว่างรอข้อมูล
+document.getElementById("courseGrid").innerHTML = npSkeleton.cards(6);
+
 guardPage(["user"], (user, profile) => {
   renderShell("user", "courses.html", profile);
   currentUser = user;
@@ -11,6 +14,7 @@ guardPage(["user"], (user, profile) => {
   const maybeRender = () => { if (gotCourses && gotEnroll) renderCourses(); };
   const fail = err => {
     console.error(err);
+    document.getElementById("courseGrid").innerHTML = "";
     document.getElementById("courseEmpty").style.display = "flex";
   };
 
@@ -62,6 +66,7 @@ function renderCourses() {
     </div>`;
   }).join("");
   lucide.createIcons();
+  npStagger(gridEl);
 }
 
 function enroll(courseId, courseTitle) {
