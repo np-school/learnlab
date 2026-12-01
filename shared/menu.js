@@ -89,6 +89,13 @@ function renderShell(group, activeHref, profile) {
       roleSwitchHtml +
       `<div class="sidebar-group-label">${menu.label}</div>` +
       items + footer;
+
+    // แถบแท็บลอยด้านล่าง (แสดงเฉพาะมือถือ ผ่าน CSS) — ใช้รายการเมนูชุดเดียวกับ sidebar
+    let bar = document.getElementById("floatTabbar");
+    if (!bar) { bar = document.createElement("nav"); bar.id = "floatTabbar"; bar.className = "float-tabbar"; document.body.appendChild(bar); }
+    bar.innerHTML = menu.items.slice(0, 5).map(it =>
+      `<a class="ft-item ${it.href === activeHref ? "active" : ""}" href="${it.href}"><i data-lucide="${it.icon}" style="width:22px;height:22px"></i><span>${it.label}</span></a>`
+    ).join("");
   }
 
   if (window.lucide) lucide.createIcons();
