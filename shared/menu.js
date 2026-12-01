@@ -84,14 +84,7 @@ function renderShell(group, activeHref, profile) {
         <button class="sidebar-footer-logout" onclick="signOutUser()" title="ออกจากระบบ"><i data-lucide="log-out" style="width:15px;height:15px"></i></button>
       </div>`;
 
-    const collapseBtn = `
-      <button class="sidebar-collapse-btn${savedCollapsed ? " is-collapsed" : ""}" id="sidebarCollapseBtn"
-        onclick="toggleSidebarCollapse()" title="ย่อ/ขยายเมนู">
-        <i data-lucide="chevrons-left" style="width:14px;height:14px"></i>
-      </button>`;
-
     sidebarEl.innerHTML =
-      collapseBtn +
       `<button class="sidebar-close-btn" onclick="closeSidebar()"><i data-lucide="x" style="width:16px;height:16px"></i></button>` +
       roleSwitchHtml +
       `<div class="sidebar-group-label">${menu.label}</div>` +
@@ -119,6 +112,10 @@ function toggleSidebarCollapse() {
   if (!sidebarEl) return;
   const collapsed = sidebarEl.classList.toggle("collapsed");
   try { localStorage.setItem("nplab_sidebar_collapsed", collapsed ? "1" : "0"); } catch (e) {}
-  const btn = document.getElementById("sidebarCollapseBtn");
-  if (btn) btn.classList.toggle("is-collapsed", collapsed);
+}
+
+// คลิกไอคอนระบบบน navbar: จอใหญ่ = ย่อ/ขยายเมนู, มือถือ = เปิด/ปิดเมนูแบบเลื่อน
+function onSystemLogoClick(e) {
+  if (window.innerWidth > 900) toggleSidebarCollapse();
+  else toggleSidebar(e);
 }
