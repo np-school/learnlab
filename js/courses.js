@@ -6,19 +6,27 @@ guardPage(["user"], (user, profile) => {
   renderShell("user", "courses.html", profile);
   currentUser = user;
 
-  Promise.all([
-    db.collection("courses").where("status", "==", "published").get(),
-    db.collection("enrollments").where("uid", "==", user.uid).get()
-  ]).then(([courseSnap, enrollSnap]) => {
-    allCourses = [];
-    courseSnap.forEach(doc => allCourses.push({ id: doc.id, ...doc.data() }));
-    myEnrolledIds = new Set();
-    enrollSnap.forEach(doc => myEnrolledIds.add(doc.data().courseId));
-    renderCourses();
-  }).catch(err => {
+  // เรียลไทม์: หลักสูตรที่ถูกลบ/ซ่อนจะหายจากรายการ และหลักสูตรใหม่จะขึ้นทันทีโดยไม่ต้องรีเฟรช
+  let gotCourses = false, gotEnroll = false;
+  const maybeRender = () => { if (gotCourses && gotEnroll) renderCourses(); };
+  const fail = err => {
     console.error(err);
     document.getElementById("courseEmpty").style.display = "flex";
-  });
+  };
+
+  db.collection("courses").where("status", "==", "published").onSnapshot(snap => {
+    allCourses = [];
+    snap.forEach(doc => allCourses.push({ id: doc.id, ...doc.data() }));
+    gotCourses = true;
+    maybeRender();
+  }, fail);
+
+  db.collection("enrollments").where("uid", "==", user.uid).onSnapshot(snap => {
+    myEnrolledIds = new Set();
+    snap.forEach(doc => myEnrolledIds.add(doc.data().courseId));
+    gotEnroll = true;
+    maybeRender();
+  }, fail);
 });
 
 function renderCourses() {

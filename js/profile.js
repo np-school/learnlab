@@ -15,12 +15,10 @@ guardPage(["user"], (user, profile) => {
   renderPortfolioHeader(user, profile);
 
   // ── ดึงประวัติการอบรมมาคำนวณสถิติ + การ์ดที่เรียนจบแล้ว ──
-  db.collection("enrollments").where("uid", "==", user.uid).get().then(snap => {
-    const all = [];
-    snap.forEach(doc => all.push({ id: doc.id, ...doc.data() }));
-
-    const completed = all.filter(e => e.status === "completed");
-    const inProgress = all.filter(e => e.status !== "completed");
+  // (เรียลไทม์: หลักสูตรที่ถูกลบจะหายไปจากสถิติ/ผลงาน และชื่อ/รูปปกอัปเดตตามหลักสูตรล่าสุด)
+  watchMyEnrollments(user.uid, all => {
+    const completed = all.filter(e => e.isDone);
+    const inProgress = all.filter(e => !e.isDone);
     const withCert = completed.filter(e => e.certificateUrl);
 
     document.getElementById("statDone").textContent = completed.length;
@@ -28,7 +26,7 @@ guardPage(["user"], (user, profile) => {
     document.getElementById("statProgress").textContent = inProgress.length;
 
     renderAchievements(completed);
-  }).catch(err => {
+  }, err => {
     console.error(err);
     document.getElementById("achieveEmpty").style.display = "flex";
   });

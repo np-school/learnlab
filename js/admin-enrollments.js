@@ -7,6 +7,7 @@
 
 let enrollees = [];        // ผู้ลงทะเบียนทั้งหมดของหลักสูตรนี้ (รวมข้อมูลโปรไฟล์ผู้ใช้แล้ว)
 let courseData = null;
+let lessonIds = null;      // id บทเรียนปัจจุบัน (นับเฉพาะบทที่ยังมีอยู่)
 let lessonTotal = 0;       // จำนวนบทเรียนทั้งหมด (ใช้แสดง "เรียนแล้ว x/y บท")
 let loadedCourseId = null;
 
@@ -65,6 +66,7 @@ async function loadEnrollees(courseId) {
 
     courseData = courseSnap.data();
     lessonTotal = lessonSnap ? lessonSnap.size : 0;
+    lessonIds = lessonSnap ? lessonSnap.docs.map(d => d.id) : null;
 
     const uids = [...new Set(enrollSnap.docs.map(d => d.data().uid).filter(Boolean))];
     const users = await fetchUsers(uids);
@@ -72,6 +74,9 @@ async function loadEnrollees(courseId) {
     enrollees = enrollSnap.docs.map(d => {
       const e = d.data();
       const u = users[e.uid] || {};
+      const completedIds = Array.isArray(e.completedLessonIds) ? e.completedLessonIds : [];
+      const doneValid = lessonIds ? completedIds.filter(id => lessonIds.includes(id)).length : completedIds.length;
+      const isDone = e.status === "completed";
       return {
         id: d.id,
         uid: e.uid,
@@ -81,9 +86,9 @@ async function loadEnrollees(courseId) {
         position: u.position || "",
         phone: u.phone || "",
         photo: u.photoURL || "",
-        status: e.status === "completed" ? "completed" : "in_progress",
-        progress: e.progress || 0,
-        doneCount: (e.completedLessonIds || []).length,
+        status: isDone ? "completed" : "in_progress",
+        progress: isDone ? 100 : (lessonTotal ? Math.round(doneValid / lessonTotal * 100) : (e.progress || 0)),
+        doneCount: doneValid,
         enrolledAt: e.enrolledAt || null,
         completedAt: e.completedAt || null,
         certificateNo: e.certificateNo || ""

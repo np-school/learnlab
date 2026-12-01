@@ -1,23 +1,22 @@
 let allEnrollments = [];
 let currentFilter = "all";
-let coursesById = {}; // courseId -> course data (ใช้ดึงรูปปกมาแสดงในรายการ)
+
+let stopWatch = null;
+let knownIds = null; // id การสมัครที่เห็นครั้งก่อน ใช้ตรวจว่ามีหลักสูตรถูกลบ
 
 guardPage(["user"], (user, profile) => {
   renderShell("user", "my-courses.html", profile);
 
-  db.collection("enrollments").where("uid", "==", user.uid).get().then(snap => {
-    allEnrollments = [];
-    snap.forEach(doc => allEnrollments.push({ id: doc.id, ...doc.data() }));
-    return Promise.all(
-      allEnrollments.map(e => db.collection("courses").doc(e.courseId).get().catch(() => null))
-    );
-  }).then(courseSnaps => {
-    coursesById = {};
-    (courseSnaps || []).forEach(snap => {
-      if (snap && snap.exists) coursesById[snap.id] = snap.data();
-    });
+  // ติดตามแบบเรียลไทม์: หลักสูตรถูกลบ → หายจากรายการทันที / ผู้สอนแก้ไขหรือเพิ่มเนื้อหา → อัปเดตทันที
+  stopWatch = watchMyEnrollments(user.uid, items => {
+    if (knownIds) {
+      allEnrollments.filter(o => !items.some(n => n.id === o.id))
+        .forEach(o => showToast("หลักสูตร “" + (o.courseTitle || "ที่เรียนอยู่") + "” ถูกลบออกจากระบบแล้ว"));
+    }
+    knownIds = new Set(items.map(i => i.id));
+    allEnrollments = items;
     renderList();
-  }).catch(err => {
+  }, err => {
     console.error(err);
     document.getElementById("mcEmpty").style.display = "flex";
   });
@@ -43,7 +42,7 @@ function renderList() {
 
   listEl.innerHTML = items.map(e => {
     const done = e.status === "completed";
-    const course = coursesById[e.courseId];
+    const course = e.course; // ข้อมูลหลักสูตรล่าสุดจากฐานข้อมูล
     const coverIcon = course && course.coverUrl
       ? `<img src="${course.coverUrl}" alt="">`
       : `<i data-lucide="${done ? "award" : "book-open"}" style="width:22px;height:22px"></i>`;
@@ -52,14 +51,14 @@ function renderList() {
       <div class="mc-icon">${coverIcon}</div>
       <div class="mc-body">
         <div class="mc-title">${e.courseTitle || "หลักสูตร"}</div>
-        <div class="mc-sub">${done ? "เรียนจบแล้ว" : "กำลังเรียน"}${e.enrolledAt && e.enrolledAt.toDate ? " · สมัครเมื่อ " + e.enrolledAt.toDate().toLocaleDateString("th-TH") : ""}</div>
+        <div class="mc-sub">${done ? "เรียนจบแล้ว" : "กำลังเรียน"}${e.newLessons ? " · มีบทเรียนใหม่ " + e.newLessons + " บท" : ""}${e.enrolledAt && e.enrolledAt.toDate ? " · สมัครเมื่อ " + e.enrolledAt.toDate().toLocaleDateString("th-TH") : ""}</div>
       </div>
       <div class="mc-progress">
         <div class="progress-track"><div class="progress-fill" style="width:${e.progress || 0}%"></div></div>
         <div class="pct">${e.progress || 0}%</div>
       </div>
       <div class="mc-action" style="display:flex;gap:8px;flex-wrap:wrap;">
-        <a class="btn-primary" href="course-player.html?id=${e.courseId}"><i data-lucide="${done ? "rotate-ccw" : "play"}" style="width:14px;height:14px"></i>${done ? "ทบทวนบทเรียน" : "เข้าเรียน"}</a>
+        <a class="btn-primary" href="course-player.html?id=${e.courseId}"><i data-lucide="${done && !e.newLessons ? "rotate-ccw" : "play"}" style="width:14px;height:14px"></i>${done ? (e.newLessons ? "เรียนบทใหม่" : "ทบทวนบทเรียน") : "เข้าเรียน"}</a>
         ${done
           ? (e.certificateUrl
               ? `<button class="btn-secondary" onclick="window.open('${e.certificateUrl}','_blank')"><i data-lucide="award" style="width:14px;height:14px"></i>ดูเกียรติบัตร</button>`

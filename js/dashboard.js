@@ -8,29 +8,25 @@ guardPage(["user"], (user, profile) => {
       <div class="profile-meta">${profile.organization || ""}${profile.position ? " · " + profile.position : ""}</div>
     </div>`;
 
-  // หลักสูตรเปิดรับสมัครทั้งหมด
-  db.collection("courses").where("status", "==", "published").get().then(snap => {
+  // หลักสูตรเปิดรับสมัครทั้งหมด (อัปเดตสดเมื่อมีการเพิ่ม/ลบ/ซ่อนหลักสูตร)
+  db.collection("courses").where("status", "==", "published").onSnapshot(snap => {
     document.getElementById("statAvailable").textContent = snap.size;
-  }).catch(() => {});
+  }, () => {});
 
-  // หลักสูตรที่ผู้ใช้สมัครอยู่
-  db.collection("enrollments").where("uid", "==", user.uid).get().then(snap => {
-    let enrolled = 0, done = 0;
-    const inProgress = [];
-    snap.forEach(doc => {
-      const d = doc.data();
-      enrolled++;
-      if (d.status === "completed") done++;
-      else inProgress.push(d);
-    });
-    document.getElementById("statEnrolled").textContent = enrolled;
+  // หลักสูตรที่ผู้ใช้สมัครอยู่ (เรียลไทม์: หลักสูตรถูกลบ/แก้ไข/เรียนเพิ่ม จะอัปเดตเอง)
+  watchMyEnrollments(user.uid, items => {
+    const done = items.filter(x => x.isDone).length;
+    const inProgress = items.filter(x => !x.isDone);
+    document.getElementById("statEnrolled").textContent = items.length;
     document.getElementById("statDone").textContent = done;
 
     const listEl = document.getElementById("inProgressList");
     const emptyEl = document.getElementById("inProgressEmpty");
     if (inProgress.length === 0) {
+      listEl.innerHTML = "";
       emptyEl.style.display = "flex";
     } else {
+      emptyEl.style.display = "none";
       listEl.innerHTML = inProgress.slice(0, 6).map(d => `
         <div class="course-row">
           <div class="course-row-icon"><i data-lucide="book-open" style="width:18px;height:18px"></i></div>
@@ -45,7 +41,7 @@ guardPage(["user"], (user, profile) => {
         </div>`).join("");
       lucide.createIcons();
     }
-  }).catch(err => {
+  }, err => {
     console.error(err);
     document.getElementById("inProgressEmpty").style.display = "flex";
   });

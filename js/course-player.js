@@ -65,6 +65,8 @@ function loadEverything() {
       document.getElementById("playerLayout").style.display = "flex";
       lucide.createIcons();
     }
+    watchLive();           // ติดตามการแก้ไข/ลบหลักสูตรขณะกำลังเรียน
+    reconcileCompletion(); // เผื่อกรณีผู้สอนลบบทที่ยังไม่เรียน ทำให้เรียนครบตามเนื้อหาปัจจุบันแล้ว
   }).catch(err => {
     console.error(err);
     showToast("โหลดข้อมูลไม่สำเร็จ: " + err.message, "error");
@@ -90,14 +92,14 @@ function renderHeader() {
 
 function updateProgressUI() {
   const total = playerLessons.length;
-  const done = playerEnrollment.completedLessonIds.length;
+  const done = validDoneCount();
   const pct = total ? Math.round((done / total) * 100) : 0;
   document.getElementById("progressPct").textContent = pct + "%";
   document.getElementById("progressFill").style.width = pct + "%";
   const badge = document.getElementById("progressBadge");
   const isDone = playerEnrollment.status === "completed";
   badge.className = "badge " + (isDone ? "green" : "sky");
-  badge.textContent = isDone ? "เรียนจบแล้ว" : "กำลังเรียน";
+  badge.textContent = isDone ? (done < total ? "เรียนจบแล้ว · มีบทเรียนใหม่ " + (total - done) + " บท" : "เรียนจบแล้ว") : "กำลังเรียน";
 }
 
 // การเรียนต้องเรียงตามลำดับ — บทที่ i ปลดล็อกได้ก็ต่อเมื่อบทที่ i-1 "เรียนแล้ว/ผ่านแล้ว" เท่านั้น
@@ -380,14 +382,15 @@ function markLessonComplete(lessonId, silent) {
   playerEnrollment.completedLessonIds.push(lessonId);
 
   const total = playerLessons.length;
-  const done = playerEnrollment.completedLessonIds.length;
+  const done = validDoneCount();
   const progress = total ? Math.round((done / total) * 100) : 0;
   const nowCompleted = total > 0 && done >= total;
+  const wasCompleted = playerEnrollment.status === "completed"; // เรียนจบแล้วไม่ถอยกลับ แม้ผู้สอนเพิ่มบทใหม่
 
   const update = {
     completedLessonIds: playerEnrollment.completedLessonIds,
-    progress,
-    status: nowCompleted ? "completed" : "in_progress"
+    progress: (wasCompleted || nowCompleted) ? 100 : progress,
+    status: (wasCompleted || nowCompleted) ? "completed" : "in_progress"
   };
   if (nowCompleted && playerEnrollment.status !== "completed") {
     update.completedAt = firebase.firestore.FieldValue.serverTimestamp();
@@ -402,4 +405,99 @@ function markLessonComplete(lessonId, silent) {
     const l = playerLessons.find(x => x.id === lessonId);
     if (l && l.type !== "quiz") selectLesson(lessonId); // รีเฟรชปุ่ม/ป้าย "เรียนแล้ว"
   }).catch(err => showToast("บันทึกความคืบหน้าไม่สำเร็จ: " + err.message, "error"));
+}
+
+
+// ---------------------------------------------------------
+// อัปเดตสด: ผู้สอน/เจ้าหน้าที่แก้ไข เพิ่ม ลบเนื้อหา หรือลบหลักสูตรขณะผู้เรียนเปิดหน้านี้อยู่
+// ---------------------------------------------------------
+let playerUnsubs = [];
+let lessonSig = "";
+let playerDeleted = false;
+let reconcileBusy = false;
+
+// จำนวนบทที่เรียนแล้ว โดยนับเฉพาะบทที่ยังมีอยู่ (บทที่ถูกลบไปแล้วไม่นับ กันเปอร์เซ็นต์เกิน 100)
+function validDoneCount() {
+  const ids = new Set(playerLessons.map(l => l.id));
+  return (playerEnrollment.completedLessonIds || []).filter(id => ids.has(id)).length;
+}
+
+function watchLive() {
+  lessonSig = JSON.stringify(playerLessons);
+  const cref = db.collection("courses").doc(playerCourseId);
+
+  playerUnsubs.push(cref.onSnapshot(snap => {
+    if (!snap.exists) { handleCourseDeleted(); return; }
+    playerCourse = { id: snap.id, ...snap.data() };
+    renderHeader(); // ชื่อ/คำอธิบาย/รูปปกใหม่
+  }, err => console.error(err)));
+
+  playerUnsubs.push(cref.collection("lessons").orderBy("order", "asc").onSnapshot(snap => {
+    if (playerDeleted) return;
+    const next = snap.docs.map(d => ({ id: d.id, ...d.data() }));
+    const sig = JSON.stringify(next);
+    if (sig === lessonSig) return; // ไม่มีอะไรเปลี่ยน (รวมถึงครั้งแรกที่ listener เพิ่งเริ่ม)
+
+    const prevActive = playerLessons.find(l => l.id === activeLessonId);
+    const prevActiveSig = prevActive ? JSON.stringify(prevActive) : null;
+    lessonSig = sig;
+    playerLessons = next;
+    showToast("เนื้อหาหลักสูตรมีการอัปเดต");
+
+    const layout = document.getElementById("playerLayout");
+    if (layout) layout.style.display = "flex";
+
+    if (!playerLessons.length) {
+      activeLessonId = null;
+      renderLessonNav();
+      updateProgressUI();
+      document.getElementById("lessonContent").innerHTML = `<div class="empty-state">
+        <i data-lucide="layers" style="width:30px;height:30px;color:var(--text3)"></i>
+        <div style="margin-top:8px;">หลักสูตรนี้ยังไม่มีเนื้อหา กรุณาตรวจสอบใหม่ภายหลัง</div></div>`;
+      lucide.createIcons();
+      return;
+    }
+
+    const nowActive = playerLessons.find(l => l.id === activeLessonId);
+    if (!nowActive) {
+      // บทที่เปิดอยู่ถูกลบ → ไปบทแรกที่ยังไม่เรียน (หรือบทแรกถ้าเรียนครบแล้ว)
+      const target = playerLessons.find(l => !playerEnrollment.completedLessonIds.includes(l.id)) || playerLessons[0];
+      selectLesson(target.id);
+    } else {
+      renderLessonNav();
+      updateProgressUI();
+      if (JSON.stringify(nowActive) !== prevActiveSig) selectLesson(activeLessonId); // บทที่เปิดอยู่ถูกแก้ → แสดงฉบับล่าสุด
+    }
+    lucide.createIcons();
+    reconcileCompletion();
+  }, err => console.error(err)));
+
+  window.addEventListener("pagehide", () => { playerUnsubs.forEach(u => u()); playerUnsubs = []; });
+}
+
+function handleCourseDeleted() {
+  if (playerDeleted) return;
+  playerDeleted = true;
+  playerUnsubs.forEach(u => u());
+  playerUnsubs = [];
+  showToast("หลักสูตรนี้ถูกลบออกจากระบบแล้ว", "error");
+  setTimeout(() => { window.location.href = "my-courses.html"; }, 1500);
+}
+
+// ถ้าเรียนครบทุกบทตามเนื้อหาปัจจุบันแล้ว แต่สถานะยังไม่ใช่ "เรียนจบ" (เช่นผู้สอนลบบทที่ยังไม่ได้เรียน)
+// ให้บันทึกว่าเรียนจบ เพื่อให้ระบบออกเกียรติบัตรได้
+function reconcileCompletion() {
+  if (reconcileBusy || playerDeleted) return;
+  const total = playerLessons.length;
+  if (!(total > 0 && validDoneCount() >= total && playerEnrollment.status !== "completed")) return;
+  reconcileBusy = true;
+  db.collection("enrollments").doc(playerEnrollId).set({
+    status: "completed",
+    progress: 100,
+    completedAt: firebase.firestore.FieldValue.serverTimestamp()
+  }, { merge: true }).then(() => {
+    playerEnrollment.status = "completed";
+    updateProgressUI();
+    showToast("ยินดีด้วย! คุณเรียนจบหลักสูตรนี้แล้ว", "success");
+  }).catch(err => console.error(err)).finally(() => { reconcileBusy = false; });
 }
