@@ -232,6 +232,7 @@ function lessonsRef() {
 }
 
 function loadLessons() {
+  initLessonDrag();
   lessonsRef().orderBy("order", "asc").get().then(snap => {
     lessons = snap.docs.map(d => ({ id: d.id, ...d.data() }));
     renderLessons();
@@ -284,11 +285,8 @@ function renderLessons() {
     }
 
     return `
-    <div class="lesson-item">
-      <div class="lesson-order-btns">
-        <button ${i === 0 ? "disabled" : ""} onclick="moveLesson(${i},-1)" title="เลื่อนขึ้น"><i data-lucide="chevron-up" style="width:15px;height:15px"></i></button>
-        <button ${i === lessons.length - 1 ? "disabled" : ""} onclick="moveLesson(${i},1)" title="เลื่อนลง"><i data-lucide="chevron-down" style="width:15px;height:15px"></i></button>
-      </div>
+    <div class="lesson-item" data-id="${l.id}">
+      <button type="button" class="lesson-drag-handle" data-id="${l.id}" aria-label="ลากเพื่อจัดลำดับ" title="ลากเพื่อสลับลำดับ (หรือกดลูกศร ↑ ↓ บนคีย์บอร์ด)"><i data-lucide="grip-vertical" style="width:18px;height:18px"></i></button>
       <div class="lesson-num">${i + 1}</div>
       <div class="lesson-icon ${isContent ? "is-content" : l.type}"><i data-lucide="${icon}" style="width:16px;height:16px"></i></div>
       <div class="lesson-info">
@@ -302,6 +300,11 @@ function renderLessons() {
     </div>`;
   }).join("");
   lucide.createIcons();
+  if (pendingFocusLessonId) {
+    const h = box.querySelector(`.lesson-drag-handle[data-id="${pendingFocusLessonId}"]`);
+    if (h) h.focus();
+    pendingFocusLessonId = null;
+  }
 }
 
 // สลับตำแหน่งกับรายการข้างเคียงโดยสลับค่า order (ไม่ต้องเขียนใหม่ทั้งชุด)
@@ -309,11 +312,127 @@ function moveLesson(index, dir) {
   const j = index + dir;
   if (j < 0 || j >= lessons.length) return;
   const a = lessons[index], b = lessons[j];
+  pendingFocusLessonId = a.id;
   const batch = db.batch();
   batch.update(lessonsRef().doc(a.id), { order: b.order });
   batch.update(lessonsRef().doc(b.id), { order: a.order });
   batch.commit().then(() => loadLessons())
     .catch(err => showToast("ย้ายลำดับไม่สำเร็จ: " + err.message, "error"));
+}
+
+
+// ---------------------------------------------------------
+// ลากวางเพื่อจัดลำดับ (ใช้ Pointer Events: ใช้ได้ทั้งเมาส์ นิ้วบนมือถือ และปากกา)
+// ลากที่ไอคอน ⋮⋮ ด้านซ้ายของแต่ละแถว แล้วปล่อยที่ตำแหน่งใหม่
+// ---------------------------------------------------------
+let pendingFocusLessonId = null;
+let dragState = null;
+
+function initLessonDrag() {
+  const box = document.getElementById("lessonList");
+  if (!box || box.dataset.dragReady) return;
+  box.dataset.dragReady = "1";
+
+  box.addEventListener("pointerdown", e => {
+    const handle = e.target.closest(".lesson-drag-handle");
+    if (!handle || (e.pointerType === "mouse" && e.button !== 0)) return;
+    const item = handle.closest(".lesson-item");
+    if (!item) return;
+    e.preventDefault();
+    box.setPointerCapture(e.pointerId); // จับที่ตัวกล่อง เพราะแถวที่ลากจะถูกย้ายตำแหน่งใน DOM
+    dragState = {
+      item, pointerId: e.pointerId, lastY: e.clientY,
+      startOrder: [...box.children].map(c => c.dataset.id).join(",")
+    };
+    item.classList.add("dragging");
+    box.classList.add("is-dragging");
+    document.body.classList.add("lesson-dragging");
+    autoScrollLoop();
+  });
+
+  box.addEventListener("pointermove", e => {
+    if (!dragState || e.pointerId !== dragState.pointerId) return;
+    dragState.lastY = e.clientY;
+    updateDragPosition(box);
+  });
+
+  const finish = e => {
+    if (!dragState || e.pointerId !== dragState.pointerId) return;
+    const { item, startOrder } = dragState;
+    dragState = null;
+    item.classList.remove("dragging");
+    box.classList.remove("is-dragging");
+    document.body.classList.remove("lesson-dragging");
+    if (e.type === "pointercancel") { renderLessons(); return; }
+    const newIds = [...box.children].map(c => c.dataset.id);
+    if (newIds.join(",") !== startOrder) saveLessonOrder(newIds);
+  };
+  box.addEventListener("pointerup", finish);
+  box.addEventListener("pointercancel", finish);
+
+  // คีย์บอร์ด: โฟกัสที่ไอคอนลาก แล้วกด ↑ / ↓ เพื่อเลื่อนทีละตำแหน่ง
+  box.addEventListener("keydown", e => {
+    const handle = e.target.closest(".lesson-drag-handle");
+    if (!handle || (e.key !== "ArrowUp" && e.key !== "ArrowDown")) return;
+    e.preventDefault();
+    const i = lessons.findIndex(l => l.id === handle.dataset.id);
+    if (i >= 0) moveLesson(i, e.key === "ArrowUp" ? -1 : 1);
+  });
+}
+
+// ย้ายแถวที่กำลังลากไปตามตำแหน่งนิ้ว/เมาส์ พร้อมอนิเมชันให้แถวอื่นเลื่อนหลบ
+function updateDragPosition(box) {
+  const { item, lastY } = dragState;
+  const siblings = [...box.children].filter(c => c !== item);
+  let before = null;
+  for (const s of siblings) {
+    const r = s.getBoundingClientRect();
+    if (lastY < r.top + r.height / 2) { before = s; break; }
+  }
+  const alreadyThere = before ? item.nextElementSibling === before : item === box.lastElementChild;
+  if (alreadyThere) return;
+
+  const firstRects = new Map(siblings.map(s => [s, s.getBoundingClientRect().top]));
+  box.insertBefore(item, before);
+  siblings.forEach(s => {
+    const dy = firstRects.get(s) - s.getBoundingClientRect().top;
+    if (!dy) return;
+    s.animate([{ transform: `translateY(${dy}px)` }, { transform: "none" }], { duration: 160, easing: "ease-out" });
+  });
+  [...box.children].forEach((c, i) => {
+    const n = c.querySelector(".lesson-num");
+    if (n) n.textContent = i + 1;
+  });
+}
+
+// เลื่อนหน้าจออัตโนมัติเมื่อลากใกล้ขอบบน/ล่าง (กรณีมีเนื้อหาเยอะ)
+function autoScrollLoop() {
+  if (!dragState) return;
+  const edge = 70, y = dragState.lastY;
+  if (y < edge) window.scrollBy(0, -Math.ceil((edge - y) / 5));
+  else if (y > window.innerHeight - edge) window.scrollBy(0, Math.ceil((y - (window.innerHeight - edge)) / 5));
+  if (dragState) updateDragPosition(document.getElementById("lessonList"));
+  requestAnimationFrame(autoScrollLoop);
+}
+
+// บันทึกลำดับใหม่: ใช้ชุดค่า order เดิมเรียงจากน้อยไปมาก แล้วแจกให้ตามลำดับใหม่
+// เขียนเฉพาะเอกสารที่ค่า order เปลี่ยนจริง ๆ ในครั้งเดียว (batch)
+function saveLessonOrder(newIds) {
+  const byId = Object.fromEntries(lessons.map(l => [l.id, l]));
+  const slots = lessons.map(l => l.order);           // lessons เรียงตาม order อยู่แล้ว
+  const ordered = newIds.map(id => byId[id]).filter(Boolean);
+  if (ordered.length !== lessons.length) { loadLessons(); return; }
+
+  const batch = db.batch();
+  ordered.forEach((l, i) => {
+    if (l.order !== slots[i]) batch.update(lessonsRef().doc(l.id), { order: slots[i] });
+  });
+  // อัปเดตหน้าจอทันที (optimistic) แล้วค่อยบันทึก; ถ้าล้มเหลวให้โหลดลำดับจริงกลับมา
+  lessons = ordered.map((l, i) => ({ ...l, order: slots[i] }));
+  renderLessons();
+  batch.commit()
+    .then(() => showToast("บันทึกลำดับใหม่แล้ว", "success"))
+    .catch(err => { showToast("ย้ายลำดับไม่สำเร็จ: " + err.message, "error"); loadLessons(); });
 }
 
 // ---------------------------------------------------------

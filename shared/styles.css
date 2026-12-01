@@ -432,3 +432,12 @@ textarea{line-height:1.55;resize:vertical;}
 .option-card input{width:18px;height:18px;padding:0;margin-top:2px;accent-color:var(--accent);flex-shrink:0;}
 .option-card .oc-title{font-weight:800;font-size:13.5px;}
 .option-card .oc-desc{font-size:12.5px;color:var(--text2);}
+
+/* ── ลากวางจัดลำดับเนื้อหา ── */
+.lesson-drag-handle{width:32px;height:40px;border:none;background:transparent;color:var(--text3);border-radius:10px;display:flex;align-items:center;justify-content:center;cursor:grab;padding:0;flex-shrink:0;touch-action:none;-webkit-user-select:none;user-select:none;}
+.lesson-drag-handle:hover{background:var(--accent-tint);color:var(--accent-dark);}
+.lesson-drag-handle:focus-visible{outline:2px solid var(--accent);outline-offset:1px;}
+.lesson-list.is-dragging .lesson-item{cursor:grabbing;}
+.lesson-item.dragging{position:relative;z-index:2;box-shadow:0 10px 28px rgba(61,90,254,.25);outline:2px solid var(--accent);transform:scale(1.01);transition:box-shadow .15s,transform .15s;}
+.lesson-item.dragging .lesson-drag-handle{cursor:grabbing;color:var(--accent-dark);}
+body.lesson-dragging{-webkit-user-select:none;user-select:none;cursor:grabbing;}
