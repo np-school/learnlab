@@ -290,7 +290,7 @@ function renderLessons() {
         <button ${i === lessons.length - 1 ? "disabled" : ""} onclick="moveLesson(${i},1)" title="เลื่อนลง"><i data-lucide="chevron-down" style="width:15px;height:15px"></i></button>
       </div>
       <div class="lesson-num">${i + 1}</div>
-      <div class="lesson-icon ${isContent ? "content" : l.type}"><i data-lucide="${icon}" style="width:16px;height:16px"></i></div>
+      <div class="lesson-icon ${isContent ? "is-content" : l.type}"><i data-lucide="${icon}" style="width:16px;height:16px"></i></div>
       <div class="lesson-info">
         <div class="lesson-title">${escapeHtml(l.title || "(ไม่มีชื่อ)")}</div>
         <div class="lesson-meta">${escapeHtml(metaTxt)}</div>

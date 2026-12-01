@@ -236,7 +236,7 @@ tr:last-child td{border-bottom:none;}
 .lesson-num{font-size:11px;font-weight:800;color:var(--text3);width:18px;text-align:center;flex-shrink:0;}
 .lesson-icon{width:34px;height:34px;border-radius:9px;display:flex;align-items:center;justify-content:center;flex-shrink:0;}
 .lesson-icon.text{background:var(--accent-tint);color:var(--accent);}
-.lesson-icon.content{background:var(--accent-tint);color:var(--accent);}
+.lesson-icon.is-content{background:var(--accent-tint);color:var(--accent);}
 .lesson-icon.document{background:var(--c-sky-pale);color:var(--c-sky-deep);}
 .lesson-icon.quiz{background:var(--c-purple-pale);color:var(--c-purple-deep);}
 .lesson-icon.video{background:var(--c-amber-pale);color:var(--c-amber-deep);}
