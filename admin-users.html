@@ -65,12 +65,8 @@
   <div class="modal-box">
     <h3>มอบสิทธิ์การใช้งาน</h3>
     <p class="hint" id="roleModalWho" style="margin-bottom:16px;"></p>
-    <div class="field" style="margin-bottom:12px;">
-      <label style="display:flex;align-items:center;gap:8px;"><input type="checkbox" id="roleInstructor" style="width:auto;">ผู้สร้างหลักสูตร — สร้างและจัดการหลักสูตรของตัวเองได้</label>
-    </div>
-    <div class="field">
-      <label style="display:flex;align-items:center;gap:8px;"><input type="checkbox" id="roleStaff" style="width:auto;">เจ้าหน้าที่ — ดูแลระบบ จัดการหลักสูตรและผู้ใช้งานทั้งหมด</label>
-    </div>
+    <label class="option-card"><input type="checkbox" id="roleInstructor"><div><div class="oc-title">ผู้สร้างหลักสูตร</div><div class="oc-desc">สร้างและจัดการหลักสูตรของตัวเองได้</div></div></label>
+    <label class="option-card"><input type="checkbox" id="roleStaff"><div><div class="oc-title">เจ้าหน้าที่</div><div class="oc-desc">ดูแลระบบ จัดการหลักสูตรและผู้ใช้งานทั้งหมด</div></div></label>
     <div class="modal-actions">
       <button class="btn-secondary" onclick="closeRoleModal()">ยกเลิก</button>
       <button class="btn-primary" onclick="saveRoleModal()"><i data-lucide="save" style="width:15px;height:15px"></i>บันทึก</button>

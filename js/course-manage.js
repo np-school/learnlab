@@ -18,10 +18,10 @@ let quizImageUploadingIndex = null; // index คำถามที่กำล�
 
 // ตั้งค่า/สถานะส่วนเกียรติบัตร — ต้องประกาศไว้ต้นไฟล์ เพราะ guardPage อาจเรียก callback ทันที
 const CERT_IMAGES = {
-  bg:    { label: "เลือกพื้นหลัง",  hint: "A4 แนวนอน อัตราส่วน 297:210 (เช่น 1754×1240 px) ไม่เกิน 5MB" },
-  logo:  { label: "เลือกโลโก้",     hint: "PNG/JPG พื้นโปร่งใสหรือขาว ไม่เกิน 5MB" },
-  sign1: { label: "เลือกลายเซ็น",   hint: "แนะนำเซ็นบนพื้นขาว ระบบจะทำให้พื้นขาวกลืนไปกับเกียรติบัตร" },
-  sign2: { label: "เลือกลายเซ็น",   hint: "แนะนำเซ็นบนพื้นขาว ระบบจะทำให้พื้นขาวกลืนไปกับเกียรติบัตร" }
+  bg:    { title: "พื้นหลังเกียรติบัตร", icon: "image",    sm: false, hint: "A4 แนวนอน (เช่น 1754×1240 px) ไม่เกิน 5MB" },
+  logo:  { title: "โลโก้หน่วยงาน",       icon: "badge",    sm: true,  hint: "PNG/JPG พื้นโปร่งใสหรือขาว ไม่เกิน 5MB" },
+  sign1: { title: "รูปลายเซ็น",          icon: "pen-line", sm: true,  hint: "เซ็นบนพื้นขาว ระบบจะทำให้พื้นขาวกลืนไปกับกระดาษ" },
+  sign2: { title: "รูปลายเซ็น",          icon: "pen-line", sm: true,  hint: "เซ็นบนพื้นขาว ระบบจะทำให้พื้นขาวกลืนไปกับกระดาษ" }
 };
 const certImg = {}; // key -> { url, file, removed }
 let certUploadersReady = false;
@@ -855,24 +855,36 @@ function initCertUploaders() {
   if (certUploadersReady) return;
   certUploadersReady = true;
   Object.keys(CERT_IMAGES).forEach(k => {
+    const c = CERT_IMAGES[k];
     certImg[k] = { url: "", file: null, removed: false };
     const host = document.querySelector('[data-up="' + k + '"]');
     host.innerHTML =
-      '<div id="certPrev_' + k + '" style="height:90px;border:1px dashed var(--border);border-radius:10px;display:flex;align-items:center;justify-content:center;color:var(--text3);font-size:12px;background:#f7f8fb;overflow:hidden;margin-bottom:8px;">ยังไม่มีรูป</div>' +
-      '<div style="display:flex;gap:8px;flex-wrap:wrap;">' +
-        '<button type="button" class="btn-secondary" onclick="document.getElementById(\'certFile_' + k + '\').click()">' + CERT_IMAGES[k].label + '</button>' +
-        '<button type="button" class="btn-secondary" id="certDel_' + k + '" style="display:none;" onclick="clearCertImage(\'' + k + '\')">ลบ</button>' +
-      '</div>' +
-      '<div class="hint" style="margin-top:4px;">' + CERT_IMAGES[k].hint + '</div>' +
-      '<input type="file" accept="image/*" id="certFile_' + k + '" style="display:none" onchange="chooseCertImage(\'' + k + '\', event)">';
+      '<div class="up-tile">' +
+        '<div class="up-preview' + (c.sm ? ' sm' : '') + '" id="certPrev_' + k + '"></div>' +
+        '<div class="up-body">' +
+          '<div class="up-title">' + c.title + '</div>' +
+          '<div class="hint">' + c.hint + '</div>' +
+          '<div class="up-actions">' +
+            '<button type="button" class="btn-secondary" id="certChoose_' + k + '" onclick="document.getElementById(\'certFile_' + k + '\').click()"></button>' +
+            '<button type="button" class="btn-secondary" id="certDel_' + k + '" style="display:none;" onclick="clearCertImage(\'' + k + '\')">ลบรูป</button>' +
+          '</div>' +
+        '</div>' +
+        '<input type="file" accept="image/*" id="certFile_' + k + '" style="display:none" onchange="chooseCertImage(\'' + k + '\', event)">' +
+      '</div>';
+    renderCertPreview(k);
   });
 }
 
 function renderCertPreview(k) {
   const st = certImg[k], box = document.getElementById("certPrev_" + k);
   const src = st.file ? URL.createObjectURL(st.file) : (st.removed ? "" : st.url);
-  box.innerHTML = src ? '<img src="' + src + '" style="max-width:100%;max-height:100%;object-fit:contain;mix-blend-mode:multiply;">' : "ยังไม่มีรูป";
+  box.innerHTML = src
+    ? '<img src="' + src + '" alt="">'
+    : '<i data-lucide="' + CERT_IMAGES[k].icon + '" style="width:28px;height:28px"></i>';
+  document.getElementById("certChoose_" + k).innerHTML =
+    '<i data-lucide="upload" style="width:14px;height:14px"></i>' + (src ? "เปลี่ยนรูป" : "เลือกรูป");
   document.getElementById("certDel_" + k).style.display = src ? "inline-flex" : "none";
+  if (window.lucide) lucide.createIcons();
 }
 
 function chooseCertImage(k, e) {
