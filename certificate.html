@@ -36,6 +36,15 @@
   .verify{display:flex;gap:12px;align-items:center;text-align:left;font-size:13px;color:var(--text2);}
   .verify b{display:block;color:var(--text);font-size:15px;}
   #qr img,#qr canvas{width:84px !important;height:84px !important;}
+  .bg{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;z-index:0;}
+  .frame,.inner{z-index:1;}
+  .logo{max-height:84px;max-width:260px;object-fit:contain;margin-bottom:6px;}
+  .hours{font-size:20px;color:var(--text2);}
+  .note{font-size:15px;color:var(--text2);margin-top:12px;}
+  .signs{display:flex;gap:44px;align-items:flex-end;}
+  .sign img{height:56px;max-width:220px;object-fit:contain;mix-blend-mode:multiply;display:block;margin:0 auto 2px;}
+  .sign .sp{height:56px;}
+  .paper{-webkit-print-color-adjust:exact;print-color-adjust:exact;}
   @page{size:A4 landscape;margin:0;}
   @media print{
     body{background:#fff;} .toolbar,.status{display:none;}
@@ -52,34 +61,36 @@
 <div class="status" id="status">กำลังตรวจสอบเกียรติบัตร...</div>
 
 <div class="stage"><div class="paper" id="paper" style="display:none;">
-  <div class="frame"></div>
+  <img class="bg" id="bg" alt="" style="display:none;">
+  <div class="frame" id="frame"></div>
   <div class="inner">
+    <img class="logo" id="logo" alt="" style="display:none;">
     <div class="org" id="org"></div>
-    <div class="title">เกียรติบัตร</div>
+    <div class="title" id="title"></div>
     <div class="sub">CERTIFICATE OF COMPLETION</div>
-    <div class="lead">ขอมอบเกียรติบัตรฉบับนี้ให้ไว้เพื่อแสดงว่า</div>
+    <div class="lead" id="lead"></div>
     <div class="name" id="name"></div>
-    <div class="body">ได้ผ่านการอบรมและผ่านเกณฑ์การประเมินครบถ้วนในหลักสูตร
+    <div class="body">
+      <span id="bodyText"></span>
       <div class="course" id="course"></div>
+      <div class="hours" id="hours"></div>
       เมื่อวันที่ <span id="date"></span>
+      <div class="note" id="note"></div>
     </div>
     <div class="foot">
       <div class="verify">
         <div id="qr"></div>
         <div>เลขที่เกียรติบัตร<b id="no"></b>ตรวจสอบได้โดยสแกน QR Code</div>
       </div>
-      <div class="sign">
-        <div style="height:46px"></div>
-        <div class="line"></div>
-        <div id="signer"></div>
-        <div class="role" id="signerRole"></div>
-      </div>
+      <div class="signs" id="signs"></div>
     </div>
   </div>
 </div></div>
 
 <script src="https://www.gstatic.com/firebasejs/10.8.0/firebase-app-compat.js"></script>
+<script src="https://www.gstatic.com/firebasejs/10.8.0/firebase-auth-compat.js"></script>
 <script src="https://www.gstatic.com/firebasejs/10.8.0/firebase-firestore-compat.js"></script>
+<script src="https://www.gstatic.com/firebasejs/10.8.0/firebase-storage-compat.js"></script>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/qrcodejs/1.0.0/qrcode.min.js"></script>
 <script src="shared/firebase-init.js"></script>
 <script>
@@ -100,28 +111,64 @@ function fit(){ // ย่อกระดาษให้พอดีความ�
   p.style.marginRight = ((1123 * (k - 1)) / 2) + "px";
 }
 
+function esc(t){return (t||"").toString().replace(/[&<>"]/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c]));}
+
+function render(c, design, verifyNo) {
+  design = design || {};
+  const d = c.completedAt && c.completedAt.toDate ? c.completedAt.toDate() : new Date();
+  el("org").textContent = design.orgName || CERT_ORG_NAME;
+  el("title").textContent = design.title || "เกียรติบัตร";
+  el("lead").textContent = design.leadText || "ขอมอบเกียรติบัตรฉบับนี้ให้ไว้เพื่อแสดงว่า";
+  el("name").textContent = c.recipientName;
+  el("bodyText").textContent = design.bodyText || "ได้ผ่านการอบรมและผ่านเกณฑ์การประเมินครบถ้วนในหลักสูตร";
+  el("course").textContent = c.courseTitle;
+  el("hours").textContent = design.hours ? "จำนวน " + design.hours + " ชั่วโมง" : "";
+  el("date").textContent = d.toLocaleDateString("th-TH", { day:"numeric", month:"long", year:"numeric" });
+  el("note").textContent = design.footerNote || "";
+  el("no").textContent = c.certificateNo;
+  if (design.bgUrl) { el("bg").src = design.bgUrl; el("bg").style.display = "block"; el("frame").style.display = "none"; }
+  if (design.logoUrl) { el("logo").src = design.logoUrl; el("logo").style.display = "block"; }
+  let signers = (design.signers || []).filter(s => s.name || s.role || s.signUrl);
+  if (!signers.length) signers = [{ name: CERT_SIGNER_NAME, role: CERT_SIGNER_ROLE }];
+  el("signs").innerHTML = signers.map(s =>
+    '<div class="sign">' + (s.signUrl ? '<img src="' + esc(s.signUrl) + '" alt="">' : '<div class="sp"></div>') +
+    '<div class="line"></div><div>' + esc(s.name) + '</div><div class="role">' + esc(s.role) + '</div></div>').join("");
+  el("qr").innerHTML = "";
+  if (verifyNo) new QRCode(el("qr"), { text: location.origin + location.pathname + "?no=" + encodeURIComponent(verifyNo), width: 84, height: 84 });
+  el("paper").style.display = "block";
+  el("toolbar").style.display = "flex";
+  fit(); window.addEventListener("resize", fit);
+}
+
 (async function(){
-  const no = (new URLSearchParams(location.search).get("no") || "").trim();
+  const q = new URLSearchParams(location.search);
+  const preview = (q.get("preview") || "").trim();
+  const no = (q.get("no") || "").trim();
+
+  if (preview) { // ตัวอย่างสำหรับผู้สอน — ต้องล็อกอินและมีสิทธิ์อ่านหลักสูตร
+    auth.onAuthStateChanged(async user => {
+      if (!user) { statusEl.textContent = "กรุณาเข้าสู่ระบบก่อนดูตัวอย่าง"; statusEl.className = "status err"; return; }
+      try {
+        const snap = await db.collection("courses").doc(preview).get();
+        if (!snap.exists) throw new Error("not-found");
+        const course = snap.data();
+        render({ recipientName: "ชื่อ นามสกุล ผู้เข้ารับการอบรม", courseTitle: course.title, certificateNo: "NPL-0000-00000" }, course.certificate, null);
+        statusEl.textContent = "ตัวอย่างเกียรติบัตร (ยังไม่ใช่ฉบับจริง)";
+        statusEl.className = "status";
+      } catch (e) { statusEl.textContent = "โหลดตัวอย่างไม่สำเร็จ"; statusEl.className = "status err"; }
+    });
+    return;
+  }
+
   if (!no) { statusEl.textContent = "ไม่พบเลขที่เกียรติบัตรในลิงก์"; statusEl.className = "status err"; return; }
   try {
     const snap = await db.collection("certificates").doc(no).get();
     if (!snap.exists) throw new Error("not-found");
     const c = snap.data();
-    const d = c.completedAt && c.completedAt.toDate ? c.completedAt.toDate() : new Date();
-    el("org").textContent = CERT_ORG_NAME;
-    el("name").textContent = c.recipientName;
-    el("course").textContent = c.courseTitle;
-    el("date").textContent = d.toLocaleDateString("th-TH", { day:"numeric", month:"long", year:"numeric" });
-    el("no").textContent = c.certificateNo;
-    el("signer").textContent = CERT_SIGNER_NAME;
-    el("signerRole").textContent = CERT_SIGNER_ROLE;
-    new QRCode(el("qr"), { text: location.origin + location.pathname + "?no=" + encodeURIComponent(c.certificateNo), width: 84, height: 84 });
-    el("paper").style.display = "block";
-    el("toolbar").style.display = "flex";
+    render(c, c.design, c.certificateNo);
     statusEl.textContent = "✓ เกียรติบัตรฉบับนี้ถูกต้อง ออกโดยระบบ";
     statusEl.className = "status ok";
     document.title = "เกียรติบัตร " + c.certificateNo;
-    fit(); window.addEventListener("resize", fit);
   } catch (e) {
     statusEl.textContent = "ไม่พบเกียรติบัตรเลขที่ " + no + " ในระบบ";
     statusEl.className = "status err";

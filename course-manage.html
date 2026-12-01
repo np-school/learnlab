@@ -46,6 +46,9 @@
       <button type="button" class="subtab-btn" id="tabBtnContent" onclick="switchCourseTab('content')" disabled title="บันทึกข้อมูลหลักสูตรก่อน 1 ครั้ง เพื่อเริ่มเพิ่มเนื้อหาได้">
         <span class="subtab-step">2</span><span class="subtab-label">เนื้อหาหลักสูตร</span>
       </button>
+      <button type="button" class="subtab-btn" id="tabBtnCert" onclick="switchCourseTab('cert')" disabled title="บันทึกข้อมูลหลักสูตรก่อน 1 ครั้ง เพื่อตั้งค่าเกียรติบัตรได้">
+        <span class="subtab-step">3</span><span class="subtab-label">เกียรติบัตร</span>
+      </button>
     </div>
 
     <!-- ── แท็บ 1: ข้อมูลหลักสูตร ── -->
@@ -97,6 +100,54 @@
         <div style="display:flex;gap:10px;margin-top:20px;flex-wrap:wrap;">
           <button class="btn-primary" onclick="saveCourse()"><i data-lucide="save" style="width:15px;height:15px"></i>บันทึกข้อมูลหลักสูตร</button>
           <button class="btn-secondary" id="finishBtn" style="display:none;" onclick="finishEditing()"><i data-lucide="check" style="width:15px;height:15px"></i>เสร็จสิ้น กลับไปหลักสูตรของฉัน</button>
+        </div>
+      </div>
+    </div>
+
+    <!-- ── แท็บ 3: เกียรติบัตร / วุฒิบัตร ── -->
+    <div class="tab-panel" id="tabPanelCert">
+      <div class="form-section">
+        <div class="form-section-title"><i data-lucide="award" style="width:17px;height:17px;color:var(--accent)"></i>เกียรติบัตร / วุฒิบัตรการอบรม</div>
+        <div class="hint" id="certLockedHint">บันทึกข้อมูลหลักสูตรในแท็บ "ข้อมูลหลักสูตร" ก่อน 1 ครั้ง เพื่อตั้งค่าเกียรติบัตรได้</div>
+        <div id="certBody" style="display:none;">
+          <label style="display:flex;gap:8px;align-items:center;font-weight:700;font-size:13px;margin-bottom:16px;cursor:pointer;">
+            <input type="checkbox" id="certEnabled" checked style="width:auto;"> ออกเกียรติบัตรอัตโนมัติเมื่อผู้เรียนเรียนจบหลักสูตรนี้
+          </label>
+
+          <div class="form-grid" style="margin-bottom:14px;">
+            <div class="field"><label>หัวเรื่อง</label><input id="certTitle" placeholder="เกียรติบัตร (หรือ วุฒิบัตร)"></div>
+            <div class="field"><label>ชื่อหน่วยงานผู้ออก</label><input id="certOrg" placeholder="เช่น โรงเรียนหนองกี่พิทยาคม"></div>
+            <div class="field"><label>จำนวนชั่วโมงอบรม</label><input id="certHours" type="number" min="0" step="0.5" placeholder="เช่น 6 (เว้นว่างถ้าไม่ระบุ)"></div>
+            <div class="field"><label>ข้อความนำก่อนชื่อผู้รับ</label><input id="certLead" placeholder="ขอมอบเกียรติบัตรฉบับนี้ให้ไว้เพื่อแสดงว่า"></div>
+            <div class="field full"><label>ข้อความรับรอง (แสดงก่อนชื่อหลักสูตร)</label><textarea id="certBodyText" rows="2" placeholder="ได้ผ่านการอบรมและผ่านเกณฑ์การประเมินครบถ้วนในหลักสูตร"></textarea></div>
+            <div class="field full"><label>หมายเหตุท้ายเกียรติบัตร (ถ้ามี)</label><input id="certFooter" placeholder="เช่น ให้ไว้ ณ วันที่ ... / จัดโดยกลุ่มสาระฯ"></div>
+          </div>
+
+          <div class="form-grid" style="margin-bottom:6px;">
+            <div class="field"><label>พื้นหลังเกียรติบัตร</label><div data-up="bg"></div></div>
+            <div class="field"><label>โลโก้หน่วยงาน</label><div data-up="logo"></div></div>
+          </div>
+
+          <div class="form-grid" style="margin-top:14px;">
+            <div style="border:1px solid var(--border-soft);border-radius:12px;padding:14px;">
+              <div style="font-weight:800;font-size:13px;margin-bottom:10px;">ผู้ลงนามคนที่ 1</div>
+              <div class="field" style="margin-bottom:10px;"><label>ชื่อ-สกุล (พร้อมคำนำหน้า)</label><input id="certSign1Name"></div>
+              <div class="field" style="margin-bottom:10px;"><label>ตำแหน่ง</label><input id="certSign1Role" placeholder="เช่น ผู้อำนวยการโรงเรียน"></div>
+              <div class="field"><label>ลายเซ็น</label><div data-up="sign1"></div></div>
+            </div>
+            <div style="border:1px solid var(--border-soft);border-radius:12px;padding:14px;">
+              <div style="font-weight:800;font-size:13px;margin-bottom:10px;">ผู้ลงนามคนที่ 2 (ไม่บังคับ)</div>
+              <div class="field" style="margin-bottom:10px;"><label>ชื่อ-สกุล (พร้อมคำนำหน้า)</label><input id="certSign2Name"></div>
+              <div class="field" style="margin-bottom:10px;"><label>ตำแหน่ง</label><input id="certSign2Role"></div>
+              <div class="field"><label>ลายเซ็น</label><div data-up="sign2"></div></div>
+            </div>
+          </div>
+
+          <div style="display:flex;gap:10px;margin-top:20px;flex-wrap:wrap;">
+            <button class="btn-primary" id="certSaveBtn" onclick="saveCertSettings()"><i data-lucide="save" style="width:15px;height:15px"></i>บันทึกการตั้งค่าเกียรติบัตร</button>
+            <button class="btn-secondary" onclick="previewCert()"><i data-lucide="eye" style="width:15px;height:15px"></i>ดูตัวอย่าง</button>
+          </div>
+          <div class="hint" style="margin-top:8px;">เกียรติบัตรที่ออกไปแล้วจะไม่เปลี่ยนตามการแก้ไขนี้ — มีผลกับผู้เรียนที่จบหลังบันทึกเท่านั้น</div>
         </div>
       </div>
     </div>

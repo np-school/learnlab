@@ -35,11 +35,11 @@ guardPage(["instructor"], (user, profile) => {
 // แท็บย่อย: ข้อมูลหลักสูตร / เนื้อหาหลักสูตร
 // ---------------------------------------------------------
 function switchCourseTab(name) {
-  const isContent = name === "content";
-  document.getElementById("tabPanelInfo").classList.toggle("active", !isContent);
-  document.getElementById("tabPanelContent").classList.toggle("active", isContent);
-  document.getElementById("tabBtnInfo").classList.toggle("active", !isContent);
-  document.getElementById("tabBtnContent").classList.toggle("active", isContent);
+  const map = { info: "Info", content: "Content", cert: "Cert" };
+  Object.keys(map).forEach(k => {
+    document.getElementById("tabPanel" + map[k]).classList.toggle("active", k === name);
+    document.getElementById("tabBtn" + map[k]).classList.toggle("active", k === name);
+  });
 }
 
 // ปุ่มเลือกสถานะแบบร่าง/เผยแพร่ — sync ค่ากับ input ซ่อน #cStatus ที่ saveCourse() อ่านค่าอยู่
@@ -204,6 +204,13 @@ function unlockContentSection() {
   tabBtn.disabled = false;
   tabBtn.removeAttribute("title");
   tabBtn.classList.add("done");
+  const certBtn = document.getElementById("tabBtnCert");
+  certBtn.disabled = false;
+  certBtn.removeAttribute("title");
+  document.getElementById("certLockedHint").style.display = "none";
+  document.getElementById("certBody").style.display = "block";
+  initCertUploaders();
+  loadCertSettings();
 }
 
 // ---------------------------------------------------------
@@ -826,4 +833,124 @@ function showVideoFileCard(f) {
     </div>
     <button type="button" class="icon-btn" onclick="document.getElementById('lessonVideoFileInput').click()" title="เปลี่ยนไฟล์"><i data-lucide="refresh-cw" style="width:14px;height:14px"></i></button>`;
   lucide.createIcons();
+}
+
+
+// ---------------------------------------------------------
+// ขั้นที่ 3: เกียรติบัตร — เก็บที่ courses/{id}.certificate
+// รูป (พื้นหลัง/โลโก้/ลายเซ็น) อัปโหลดผ่าน pipeline เดียวกับรูปในเนื้อหา (kind="image")
+// ---------------------------------------------------------
+const CERT_IMAGES = {
+  bg:    { label: "เลือกพื้นหลัง",  hint: "A4 แนวนอน อัตราส่วน 297:210 (เช่น 1754×1240 px) ไม่เกิน 5MB" },
+  logo:  { label: "เลือกโลโก้",     hint: "PNG/JPG พื้นโปร่งใสหรือขาว ไม่เกิน 5MB" },
+  sign1: { label: "เลือกลายเซ็น",   hint: "แนะนำเซ็นบนพื้นขาว ระบบจะทำให้พื้นขาวกลืนไปกับเกียรติบัตร" },
+  sign2: { label: "เลือกลายเซ็น",   hint: "แนะนำเซ็นบนพื้นขาว ระบบจะทำให้พื้นขาวกลืนไปกับเกียรติบัตร" }
+};
+const certImg = {}; // key -> { url, file, removed }
+let certUploadersReady = false;
+
+function initCertUploaders() {
+  if (certUploadersReady) return;
+  certUploadersReady = true;
+  Object.keys(CERT_IMAGES).forEach(k => {
+    certImg[k] = { url: "", file: null, removed: false };
+    const host = document.querySelector('[data-up="' + k + '"]');
+    host.innerHTML =
+      '<div id="certPrev_' + k + '" style="height:90px;border:1px dashed var(--border);border-radius:10px;display:flex;align-items:center;justify-content:center;color:var(--text3);font-size:12px;background:#f7f8fb;overflow:hidden;margin-bottom:8px;">ยังไม่มีรูป</div>' +
+      '<div style="display:flex;gap:8px;flex-wrap:wrap;">' +
+        '<button type="button" class="btn-secondary" onclick="document.getElementById(\'certFile_' + k + '\').click()">' + CERT_IMAGES[k].label + '</button>' +
+        '<button type="button" class="btn-secondary" id="certDel_' + k + '" style="display:none;" onclick="clearCertImage(\'' + k + '\')">ลบ</button>' +
+      '</div>' +
+      '<div class="hint" style="margin-top:4px;">' + CERT_IMAGES[k].hint + '</div>' +
+      '<input type="file" accept="image/*" id="certFile_' + k + '" style="display:none" onchange="chooseCertImage(\'' + k + '\', event)">';
+  });
+}
+
+function renderCertPreview(k) {
+  const st = certImg[k], box = document.getElementById("certPrev_" + k);
+  const src = st.file ? URL.createObjectURL(st.file) : (st.removed ? "" : st.url);
+  box.innerHTML = src ? '<img src="' + src + '" style="max-width:100%;max-height:100%;object-fit:contain;mix-blend-mode:multiply;">' : "ยังไม่มีรูป";
+  document.getElementById("certDel_" + k).style.display = src ? "inline-flex" : "none";
+}
+
+function chooseCertImage(k, e) {
+  const f = e.target.files[0];
+  e.target.value = "";
+  if (!f) return;
+  if (!f.type.startsWith("image/")) { showToast("กรุณาเลือกไฟล์รูปภาพเท่านั้น", "error"); return; }
+  if (f.size > 5 * 1024 * 1024) { showToast("ขนาดรูปต้องไม่เกิน 5MB", "error"); return; }
+  certImg[k].file = f; certImg[k].removed = false;
+  renderCertPreview(k);
+}
+
+function clearCertImage(k) {
+  certImg[k].file = null; certImg[k].removed = true;
+  renderCertPreview(k);
+}
+
+function loadCertSettings() {
+  db.collection("courses").doc(editCourseId).get().then(snap => {
+    const c = (snap.data() || {}).certificate || {};
+    const set = (id, v) => { document.getElementById(id).value = v == null ? "" : v; };
+    document.getElementById("certEnabled").checked = c.enabled !== false;
+    set("certTitle", c.title); set("certOrg", c.orgName); set("certHours", c.hours);
+    set("certLead", c.leadText); set("certBodyText", c.bodyText); set("certFooter", c.footerNote);
+    const sg = c.signers || [];
+    set("certSign1Name", sg[0] && sg[0].name); set("certSign1Role", sg[0] && sg[0].role);
+    set("certSign2Name", sg[1] && sg[1].name); set("certSign2Role", sg[1] && sg[1].role);
+    certImg.bg.url = c.bgUrl || ""; certImg.logo.url = c.logoUrl || "";
+    certImg.sign1.url = (sg[0] && sg[0].signUrl) || ""; certImg.sign2.url = (sg[1] && sg[1].signUrl) || "";
+    Object.keys(certImg).forEach(k => { certImg[k].file = null; certImg[k].removed = false; renderCertPreview(k); });
+  });
+}
+
+// อัปโหลดรูปที่เลือกใหม่ (ถ้ามี) แล้วคืน URL สุดท้ายของแต่ละรูป
+async function resolveCertImages() {
+  const out = {};
+  for (const k of Object.keys(certImg)) {
+    const st = certImg[k];
+    if (st.file) {
+      const df = await uploadFileToDrive(st.file, editCourseId, () => {}, "image");
+      if (!df.imageUrl) throw new Error("อัปโหลดรูปไม่ได้ลิงก์กลับมา — ตรวจสอบ Google Drive API และ Cloud Function");
+      out[k] = df.imageUrl;
+    } else {
+      out[k] = st.removed ? "" : st.url;
+    }
+  }
+  return out;
+}
+
+async function saveCertSettings() {
+  const btn = document.getElementById("certSaveBtn");
+  const v = id => document.getElementById(id).value.trim();
+  btn.disabled = true;
+  try {
+    const img = await resolveCertImages();
+    const hours = parseFloat(v("certHours"));
+    const signers = [
+      { name: v("certSign1Name"), role: v("certSign1Role"), signUrl: img.sign1 },
+      { name: v("certSign2Name"), role: v("certSign2Role"), signUrl: img.sign2 }
+    ].filter(s => s.name || s.role || s.signUrl);
+    const certificate = {
+      enabled: document.getElementById("certEnabled").checked,
+      title: v("certTitle"), orgName: v("certOrg"),
+      hours: isNaN(hours) ? "" : hours,
+      leadText: v("certLead"), bodyText: v("certBodyText"), footerNote: v("certFooter"),
+      bgUrl: img.bg, logoUrl: img.logo, signers
+    };
+    // set (ไม่ merge ฟิลด์ certificate) เพื่อให้ signers ที่ถูกลบหายไปจริง
+    await db.collection("courses").doc(editCourseId).update({
+      certificate, updatedAt: firebase.firestore.FieldValue.serverTimestamp()
+    });
+    showToast("บันทึกการตั้งค่าเกียรติบัตรเรียบร้อย", "success");
+    loadCertSettings();
+  } catch (err) {
+    showToast("บันทึกไม่สำเร็จ: " + (err.message || err), "error");
+  } finally {
+    btn.disabled = false;
+  }
+}
+
+function previewCert() {
+  window.open("certificate.html?preview=" + encodeURIComponent(editCourseId), "_blank");
 }

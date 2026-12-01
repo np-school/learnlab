@@ -215,6 +215,8 @@ exports.issueCertificate = onDocumentUpdated(
     ]);
     const user = userSnap.exists ? userSnap.data() : {};
     const course = courseSnap.exists ? courseSnap.data() : {};
+    const design = course.certificate || {};
+    if (design.enabled === false) return; // ผู้สอนปิดการออกเกียรติบัตรของหลักสูตรนี้
 
     const beYear = new Date().getFullYear() + 543;
     const counterRef = db.collection("counters").doc(`certificates-${beYear}`);
@@ -236,6 +238,7 @@ exports.issueCertificate = onDocumentUpdated(
         courseId: after.courseId,
         courseTitle: after.courseTitle || course.title || "",
         instructorName: course.ownerName || "",
+        design, // สำเนาการตั้งค่าเกียรติบัตร ณ วันที่ออก (แก้ภายหลังไม่กระทบใบที่ออกแล้ว)
         completedAt: after.completedAt || admin.firestore.FieldValue.serverTimestamp(),
         issuedAt: admin.firestore.FieldValue.serverTimestamp()
       });
