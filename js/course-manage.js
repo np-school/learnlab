@@ -27,12 +27,20 @@ const certImg = {}; // key -> { url, file, removed }
 let certUploadersReady = false;
 
 
-guardPage(["instructor"], (user, profile) => {
-  renderShell("instructor", "course-manage.html", profile);
+let editProfile = null;
+let staffMode = false; // true = เจ้าหน้าที่กำลังแก้ไขหลักสูตรของคนอื่น
+
+guardPage([["instructor", "staff"]], (user, profile) => {
   editUser = user;
+  editProfile = profile;
 
   const params = new URLSearchParams(window.location.search);
   editCourseId = params.get("id");
+  const isInstructor = (profile.roles || []).includes("instructor");
+  // การสร้างหลักสูตรใหม่ยังเป็นของผู้สร้างหลักสูตรเท่านั้น
+  if (!editCourseId && !isInstructor) { window.location.href = "admin-courses.html"; return; }
+  if (isInstructor) renderShell("instructor", "course-manage.html", profile);
+  else applyStaffMode();
   if (editCourseId) {
     document.getElementById("pageTitle").textContent = "แก้ไขหลักสูตร";
     loadCourseBasics();
@@ -67,6 +75,16 @@ function loadCourseBasics() {
   db.collection("courses").doc(editCourseId).get().then(snap => {
     if (!snap.exists) { showToast("ไม่พบหลักสูตรนี้", "error"); return; }
     const c = snap.data();
+    const roles = editProfile.roles || [];
+    const isOwner = c.ownerUid === editUser.uid && roles.includes("instructor");
+    if (!isOwner) {
+      if (!roles.includes("staff")) {
+        showToast("คุณไม่มีสิทธิ์แก้ไขหลักสูตรนี้", "error");
+        setTimeout(() => { window.location.href = "instructor-courses.html"; }, 1200);
+        return;
+      }
+      applyStaffMode();
+    }
     document.getElementById("cCode").value = c.code || "";
     document.getElementById("cTitle").value = c.title || "";
     document.getElementById("cDesc").value = c.description || "";
@@ -129,14 +147,17 @@ function saveCourse() {
     description: document.getElementById("cDesc").value.trim(),
     category: document.getElementById("cCategory").value.trim(),
     status: document.getElementById("cStatus").value,
-    ownerUid: editUser.uid,
-    ownerName: editUser.displayName || editUser.email,
     updatedAt: firebase.firestore.FieldValue.serverTimestamp()
   };
 
   const isNew = !editCourseId;
   const ref = isNew ? db.collection("courses").doc() : db.collection("courses").doc(editCourseId);
-  if (isNew) data.createdAt = firebase.firestore.FieldValue.serverTimestamp();
+  // กำหนดเจ้าของเฉพาะตอนสร้างใหม่ — การแก้ไขต้องไม่เปลี่ยนเจ้าของเดิม
+  if (isNew) {
+    data.ownerUid = editUser.uid;
+    data.ownerName = editUser.displayName || editUser.email;
+    data.createdAt = firebase.firestore.FieldValue.serverTimestamp();
+  }
   const courseIdForCover = isNew ? ref.id : editCourseId;
 
   const saveBtn = document.querySelector('[onclick="saveCourse()"]');
@@ -204,8 +225,22 @@ function uploadPendingCoverIfAny(courseId) {
   });
 }
 
+function courseListUrl() {
+  return staffMode ? "admin-courses.html" : "instructor-courses.html";
+}
+
+// สลับเมนูและปุ่มกลับให้เป็นมุมมองเจ้าหน้าที่
+function applyStaffMode() {
+  staffMode = true;
+  renderShell("staff", "admin-courses.html", editProfile);
+  document.querySelector(".navbar-subtitle").textContent = "เจ้าหน้าที่";
+  document.getElementById("finishBtn").innerHTML =
+    '<i data-lucide="check" style="width:15px;height:15px"></i>เสร็จสิ้น กลับไปหลักสูตรการอบรม';
+  lucide.createIcons();
+}
+
 function finishEditing() {
-  window.location.href = "instructor-courses.html";
+  window.location.href = courseListUrl();
 }
 
 function unlockContentSection() {
@@ -1123,6 +1158,6 @@ function closeCertPreview() {
 function askDeleteThisCourse() {
   if (!editCourseId) return;
   openDeleteCourse({ id: editCourseId, title: document.getElementById("cTitle").value.trim() }, () => {
-    setTimeout(() => { window.location.href = "instructor-courses.html"; }, 600);
+    setTimeout(() => { window.location.href = courseListUrl(); }, 600);
   });
 }

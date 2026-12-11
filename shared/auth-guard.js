@@ -89,11 +89,13 @@ function clearProfileCache() {
   try { sessionStorage.removeItem(PROFILE_CACHE_KEY); } catch (e) {}
 }
 function roleCheckOk(allowedRoles, roles) {
-  return allowedRoles.every(r => r === "user" || (roles || []).includes(r));
+  const has = r => r === "user" || (roles || []).includes(r);
+  // รายการย่อย (array) = มีบทบาทใดบทบาทหนึ่งก็ผ่าน
+  return allowedRoles.every(r => Array.isArray(r) ? r.some(has) : has(r));
 }
 
 // เรียกจากทุกหน้าเนื้อหา (ไม่ใช้กับ index.html)
-// allowedRoles: ['user'] | ['instructor'] | ['staff'] — 'user' ผ่านได้เสมอสำหรับผู้ที่ล็อกอินแล้ว
+// allowedRoles: ['user'] | ['instructor'] | ['staff'] | [['instructor','staff']] (อย่างใดอย่างหนึ่ง) — 'user' ผ่านได้เสมอสำหรับผู้ที่ล็อกอินแล้ว
 // onReady(user, profile) — เรียกเมื่อพร้อมแสดงเนื้อหา
 function guardPage(allowedRoles, onReady) {
   const onOnboarding = window.location.pathname.endsWith("onboarding.html");

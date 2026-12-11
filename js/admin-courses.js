@@ -51,6 +51,9 @@ function renderCourseTable() {
       <td><a href="admin-enrollments.html?id=${c.id}" title="ดูรายชื่อผู้ลงทะเบียน" style="font-weight:800;color:var(--accent-dark);text-decoration:none;">${c.enrollCount}</a></td>
       <td style="text-align:left;">
         <div style="display:flex;gap:6px;align-items:center;flex-wrap:wrap;">
+          <a class="btn-secondary" href="course-manage.html?id=${c.id}">
+            <i data-lucide="settings-2" style="width:14px;height:14px"></i>แก้ไข
+          </a>
           <a class="btn-secondary" href="admin-enrollments.html?id=${c.id}">
             <i data-lucide="users" style="width:14px;height:14px"></i>ผู้ลงทะเบียน
           </a>
