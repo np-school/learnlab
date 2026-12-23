@@ -174,6 +174,7 @@
         <div id="contentBody" style="display:none;">
           <div id="lessonList" class="lesson-list"></div>
           <div class="lesson-add-row">
+            <button class="btn-primary" onclick="addChapter()"><i data-lucide="folder-plus" style="width:15px;height:15px"></i>เพิ่มบท</button>
             <button class="btn-secondary" onclick="openLessonModal('content')"><i data-lucide="file-text" style="width:15px;height:15px"></i>เพิ่มเนื้อหา (ข้อความ + เอกสาร/รูปภาพ)</button>
             <button class="btn-secondary" onclick="openLessonModal('video')"><i data-lucide="video" style="width:15px;height:15px"></i>เพิ่มวิดีโอ</button>
             <button class="btn-secondary" onclick="openLessonModal('quiz')"><i data-lucide="help-circle" style="width:15px;height:15px"></i>เพิ่มแบบทดสอบ</button>
@@ -202,7 +203,12 @@
 
     <div class="field full" style="margin-bottom:14px;">
       <label>หัวข้อเนื้อหา <span class="req">*</span></label>
-      <input id="lessonTitle" placeholder="เช่น บทที่ 1: แนะนำหลักสูตร">
+      <input id="lessonTitle" placeholder="เช่น แนะนำหลักสูตร">
+    </div>
+
+    <div class="field full" id="lessonChapterField" style="display:none;margin-bottom:14px;">
+      <label>อยู่ในบท</label>
+      <select id="lessonChapter"></select>
     </div>
 
     <!-- เนื้อหาข้อความ + เอกสารแนบ/รูปภาพ (บทเรียนเดียวกัน ใส่อย่างใดอย่างหนึ่งหรือทั้งสองก็ได้) -->
@@ -327,6 +333,7 @@
 <script src="shared/menu.js"></script>
 <script src="shared/course-delete.js"></script>
 <script src="shared/drive-upload.js"></script>
+<script src="shared/chapters.js"></script>
 <script src="js/course-manage.js"></script>
 </body>
 </html>

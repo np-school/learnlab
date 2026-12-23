@@ -59,7 +59,7 @@ function loadEverything() {
     }
     playerEnrollment = { id: enrollSnap.id, ...enrollSnap.data() };
     playerCourse = { id: courseSnap.id, ...courseSnap.data() };
-    playerLessons = lessonSnap.docs.map(d => ({ id: d.id, ...d.data() }));
+    playerLessons = arrangeLessons(lessonSnap.docs.map(d => ({ id: d.id, ...d.data() })), playerCourse.chapters);
     if (!Array.isArray(playerEnrollment.completedLessonIds)) playerEnrollment.completedLessonIds = [];
 
     renderHeader();
@@ -104,16 +104,24 @@ function courseCertEnabled() {
   return !(playerCourse && playerCourse.certificate && playerCourse.certificate.enabled === false);
 }
 
+function courseChapters() {
+  return (playerCourse && playerCourse.chapters) || [];
+}
+// หลักสูตรที่แบ่งบท เรียกรายการย่อยว่า "หัวข้อ" / ที่ไม่แบ่ง เรียก "บท" เหมือนเดิม
+function unitName() {
+  return courseChapters().length ? "หัวข้อ" : "บท";
+}
+
 function updateProgressUI() {
   const total = playerLessons.length;
   const done = validDoneCount();
   const pct = total ? Math.round((done / total) * 100) : 0;
-  document.getElementById("progressPct").textContent = pct + "% · " + done + "/" + total + " บท";
+  document.getElementById("progressPct").textContent = pct + "% · " + done + "/" + total + " " + unitName();
   document.getElementById("progressFill").style.width = pct + "%";
   const badge = document.getElementById("progressBadge");
   const isDone = playerEnrollment.status === "completed";
   badge.className = "badge " + (isDone ? "green" : "sky");
-  badge.textContent = isDone ? (done < total ? "เรียนจบแล้ว · มีบทเรียนใหม่ " + (total - done) + " บท" : "เรียนจบแล้ว") : "กำลังเรียน";
+  badge.textContent = isDone ? (done < total ? "เรียนจบแล้ว · มีบทเรียนใหม่ " + (total - done) + " " + unitName() : "เรียนจบแล้ว") : "กำลังเรียน";
 
   // ปุ่มดูเกียรติบัตร (โผล่เมื่อเรียนจบและมีเกียรติบัตรแล้ว)
   const act = document.getElementById("progressActions");
@@ -132,6 +140,8 @@ function updateProgressUI() {
 // (บทแรกปลดล็อกเสมอ)
 function isLessonUnlocked(index) {
   if (index <= 0) return true;
+  // ที่เรียนแล้วเปิดได้เสมอ แม้ผู้สอนย้ายลำดับภายหลัง
+  if (playerEnrollment.completedLessonIds.includes(playerLessons[index].id)) return true;
   const prev = playerLessons[index - 1];
   return playerEnrollment.completedLessonIds.includes(prev.id);
 }
@@ -162,10 +172,13 @@ function renderLessonNav() {
     <button class="lesson-nav-toggle" onclick="toggleLessonNav()" aria-expanded="${box.classList.contains("open")}">
       <i data-lucide="list" style="width:18px;height:18px;flex-shrink:0;color:var(--accent)"></i>
       <span class="t"><b>${escapePlayerHtml(activeLesson ? (activeLesson.title || "(ไม่มีชื่อ)") : "เลือกบทเรียน")}</b>
-        <span>${activeLesson ? "บทที่ " + (activeIdx + 1) + " จาก " + total + " · " : ""}เรียนแล้ว ${done}/${total}</span></span>
+        <span>${activeLesson ? unitName() + "ที่ " + (activeIdx + 1) + " จาก " + total + " · " : ""}เรียนแล้ว ${done}/${total}</span></span>
       <i class="chev" data-lucide="chevron-down" style="width:18px;height:18px;flex-shrink:0"></i>
     </button>`;
 
+  const chapters = courseChapters();
+  const numbers = lessonNumbers(playerLessons, chapters);
+  let lastChapter = -1;
   const items = playerLessons.map((l, i) => {
     const isDone = playerEnrollment.completedLessonIds.includes(l.id);
     const unlocked = isLessonUnlocked(i);
@@ -173,11 +186,15 @@ function renderLessonNav() {
     const { icon, typeLabel } = lessonMeta(l);
     const statusInner = isDone
       ? '<i data-lucide="check" style="width:14px;height:14px"></i>'
-      : (!unlocked ? '<i data-lucide="lock" style="width:12px;height:12px"></i>' : (i + 1));
+      : (!unlocked ? '<i data-lucide="lock" style="width:12px;height:12px"></i>' : numbers[i]);
     const state = isActive ? '<span class="lesson-state now">กำลังเรียน</span>'
       : isDone ? '<span class="lesson-state done">เรียนแล้ว</span>'
       : !unlocked ? '<span class="lesson-state lock">ยังล็อก</span>' : "";
-    return `
+    const ci = chapterIndexOf(l, chapters);
+    let heading = "";
+    if (ci !== lastChapter && ci >= 0) heading = `<div class="player-chapter">บทที่ ${ci + 1}: ${escapePlayerHtml(chapters[ci].title)}</div>`;
+    lastChapter = ci;
+    return heading + `
     <button class="player-lesson-btn ${isActive ? "active" : ""} ${!unlocked ? "locked" : ""}"
       onclick="${unlocked ? `selectLesson('${l.id}')` : "lockedLessonClick()"}" ${!unlocked ? 'title="เรียนบทก่อนหน้าให้จบก่อน"' : ""} ${isActive ? 'aria-current="step"' : ""}>
       <div class="player-lesson-status ${isDone ? "done" : ""} ${isDone && justCompleted.has(l.id) ? "just" : ""} ${!unlocked ? "locked" : ""}">${statusInner}</div>
@@ -282,9 +299,12 @@ function renderActiveLesson() {
 function lessonHeadHtml(l, isDone) {
   const idx = playerLessons.findIndex(x => x.id === l.id);
   const { icon, typeLabel } = lessonMeta(l);
+  const chapters = courseChapters();
+  const ci = chapterIndexOf(l, chapters);
   return `
+    ${ci >= 0 ? `<div class="lesson-chapter-name">บทที่ ${ci + 1}: ${escapePlayerHtml(chapters[ci].title)}</div>` : ""}
     <div class="lesson-head">
-      <span class="lesson-step-pill">บทที่ ${idx + 1} จาก ${playerLessons.length}</span>
+      <span class="lesson-step-pill">${unitName()}ที่ ${idx + 1} จาก ${playerLessons.length}</span>
       <span class="player-type-badge"><i data-lucide="${icon}" style="width:12px;height:12px"></i>${typeLabel}</span>
       ${isDone ? `<span class="lesson-done-tag"><i data-lucide="check-circle-2" style="width:14px;height:14px"></i>เรียนแล้ว</span>` : ""}
     </div>
@@ -307,7 +327,7 @@ function nextBtnHtml(currentId) {
   if (next) {
     return `
     <button class="btn-next" id="ctaBtn" onclick="selectLesson('${next.id}',{dir:'fwd'})">
-      <span><span style="display:block;">ไปบทถัดไป</span><span class="btn-next-sub">${escapePlayerHtml(next.title || "บทที่ " + (idx + 2))}</span></span>
+      <span><span style="display:block;">ไปบทถัดไป</span><span class="btn-next-sub">${escapePlayerHtml(next.title || unitName() + "ที่ " + (idx + 2))}</span></span>
       <i data-lucide="arrow-right" style="width:16px;height:16px;flex-shrink:0;"></i>
     </button>`;
   }
@@ -329,7 +349,7 @@ function completeBtnHtml(l) {
     <button class="btn-next ${next ? "" : "finish"}" id="ctaBtn" onclick="completeAndNext('${l.id}')">
       <span>
         <span style="display:block;">${next ? "เรียนจบแล้ว · ไปบทถัดไป" : "เรียนจบแล้ว · จบหลักสูตร"}</span>
-        <span class="btn-next-sub">${next ? escapePlayerHtml(next.title || "บทที่ " + (idx + 2)) : "รับเกียรติบัตรของคุณ"}</span>
+        <span class="btn-next-sub">${next ? escapePlayerHtml(next.title || unitName() + "ที่ " + (idx + 2)) : "รับเกียรติบัตรของคุณ"}</span>
       </span>
       <i data-lucide="${next ? "arrow-right" : "award"}" style="width:16px;height:16px;flex-shrink:0;"></i>
     </button>`;
@@ -783,8 +803,16 @@ function watchLive() {
 
   playerUnsubs.push(cref.onSnapshot(snap => {
     if (!snap.exists) { handleCourseDeleted(); return; }
+    const oldChapters = JSON.stringify(courseChapters());
     playerCourse = { id: snap.id, ...snap.data() };
     renderHeader(); // ชื่อ/คำอธิบาย/รูปปกใหม่
+    if (JSON.stringify(courseChapters()) !== oldChapters) { // ผู้สอนแก้บท
+      playerLessons = arrangeLessons(playerLessons, courseChapters());
+      lessonSig = JSON.stringify(playerLessons);
+      updateProgressUI();
+      renderLessonNav();
+      renderActiveLesson();
+    }
   }, err => console.error(err)));
 
   // เกียรติบัตรที่ระบบออกให้หลังเรียนจบ → อัปเดตปุ่มใน popup/แถบความคืบหน้า
@@ -801,7 +829,7 @@ function watchLive() {
 
   playerUnsubs.push(cref.collection("lessons").orderBy("order", "asc").onSnapshot(snap => {
     if (playerDeleted) return;
-    const next = snap.docs.map(d => ({ id: d.id, ...d.data() }));
+    const next = arrangeLessons(snap.docs.map(d => ({ id: d.id, ...d.data() })), courseChapters());
     const sig = JSON.stringify(next);
     if (sig === lessonSig) return; // ไม่มีอะไรเปลี่ยน (รวมถึงครั้งแรกที่ listener เพิ่งเริ่ม)
 

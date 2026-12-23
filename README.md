@@ -48,7 +48,9 @@ users/{uid}          → { name, email, phone, organization, position,
                           onboarded: boolean, createdAt }
 courses/{id}          → { title, description, category, status: 'draft'|'published',
                           ownerUid, ownerName, createdAt, updatedAt }
+courses/{id}.chapters → [{ id, title }]   // บท (ไม่บังคับ) ลำดับในอาร์เรย์ = ลำดับบท
 courses/{id}/lessons/{lessonId} → { title, type: 'text'|'document'|'quiz', order: number,
+                          chapterId?,                     // บทที่สังกัด ว่าง = ไม่จัดบท
                           content?,                       // HTML ที่ตกแต่งแล้ว (เฉพาะ type='text')
                           fileId?, fileName?, fileUrl?,    // ลิงก์ webViewLink บน Google Drive
                           fileMimeType?, fileIconLink?,    // (เฉพาะ type='document')

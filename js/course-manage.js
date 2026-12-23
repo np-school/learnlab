@@ -1,6 +1,7 @@
 let editUser = null;
 let editCourseId = null;
-let lessons = [];          // แคชรายการเนื้อหาของหลักสูตรนี้ เรียงตาม order
+let lessons = [];          // แคชรายการเนื้อหาของหลักสูตรนี้ เรียงตามบทแล้วตาม order
+let chapters = [];         // แคชรายการบท [{ id, title }] จาก courses/{id}.chapters
 let editingLessonId = null; // null = กำลังเพิ่มใหม่, มีค่า = กำลังแก้ไขรายการเดิม
 let lessonType = "content"; // 'content' (ข้อความ+เอกสารแนบในบทเดียวกัน) | 'video' | 'quiz' — ประเภทที่โมดัลกำลังเปิดอยู่
                              // (ค่าเก่า 'text' / 'document' ยังอ่าน/แก้ไขได้ แต่บันทึกใหม่จะรวมเป็น 'content' เสมอ)
@@ -268,10 +269,15 @@ function lessonsRef() {
   return db.collection("courses").doc(editCourseId).collection("lessons");
 }
 
+function courseRef() {
+  return db.collection("courses").doc(editCourseId);
+}
+
 function loadLessons() {
   initLessonDrag();
-  lessonsRef().orderBy("order", "asc").get().then(snap => {
-    lessons = snap.docs.map(d => ({ id: d.id, ...d.data() }));
+  Promise.all([courseRef().get(), lessonsRef().orderBy("order", "asc").get()]).then(([course, snap]) => {
+    chapters = (course.exists && course.data().chapters) || [];
+    lessons = arrangeLessons(snap.docs.map(d => ({ id: d.id, ...d.data() })), chapters);
     renderLessons();
   }).catch(err => showToast("โหลดเนื้อหาไม่สำเร็จ: " + err.message, "error"));
 }
@@ -287,15 +293,16 @@ function escapeHtml(s) {
 
 function renderLessons() {
   const box = document.getElementById("lessonList");
-  if (!lessons.length) {
+  if (!lessons.length && !chapters.length) {
     box.innerHTML = `<div class="empty-state">
         <i data-lucide="layers" style="width:30px;height:30px;color:var(--text3)"></i>
-        <div style="margin-top:8px;">ยังไม่มีเนื้อหา — เริ่มเพิ่มเนื้อหาข้อความหรือเอกสารแนบด้านล่าง</div>
+        <div style="margin-top:8px;">ยังไม่มีเนื้อหา — เริ่มเพิ่มบท หรือเพิ่มเนื้อหาด้านล่าง</div>
       </div>`;
     lucide.createIcons();
     return;
   }
-  box.innerHTML = lessons.map((l, i) => {
+  const numbers = lessonNumbers(lessons, chapters);
+  const rows = lessons.map((l, i) => {
     const isContent = l.type === "content" || l.type === "text" || l.type === "document";
     const isQuiz = l.type === "quiz";
     const isVideo = l.type === "video";
@@ -324,7 +331,7 @@ function renderLessons() {
     return `
     <div class="lesson-item" data-id="${l.id}">
       <button type="button" class="lesson-drag-handle" data-id="${l.id}" aria-label="ลากเพื่อจัดลำดับ" title="ลากเพื่อสลับลำดับ (หรือกดลูกศร ↑ ↓ บนคีย์บอร์ด)"><i data-lucide="grip-vertical" style="width:18px;height:18px"></i></button>
-      <div class="lesson-num">${i + 1}</div>
+      <div class="lesson-num">${numbers[i]}</div>
       <div class="lesson-icon ${isContent ? "is-content" : l.type}"><i data-lucide="${icon}" style="width:16px;height:16px"></i></div>
       <div class="lesson-info">
         <div class="lesson-title">${escapeHtml(l.title || "(ไม่มีชื่อ)")}</div>
@@ -335,7 +342,28 @@ function renderLessons() {
         <button class="icon-btn danger" onclick="deleteLesson('${l.id}')" title="ลบ"><i data-lucide="trash-2" style="width:15px;height:15px"></i></button>
       </div>
     </div>`;
-  }).join("");
+  });
+
+  // วาดเป็นรายการแบนราบ: หัวบท แล้วตามด้วยหัวข้อในบทนั้น (ลากข้ามบทได้)
+  const rowsOf = ci => rows.filter((_, i) => chapterIndexOf(lessons[i], chapters) === ci).join("");
+  const loose = rowsOf(-1);
+  let html = !chapters.length ? loose
+    : loose ? `<div class="chapter-head is-loose" data-chapter=""><div class="chapter-title">ยังไม่จัดบท <span>ลากหัวข้อลงไปไว้ในบทได้</span></div></div>${loose}` : "";
+  chapters.forEach((c, ci) => {
+    const inside = rowsOf(ci);
+    html += `
+    <div class="chapter-head" data-chapter="${c.id}">
+      <div class="chapter-title">บทที่ ${ci + 1}: ${escapeHtml(c.title)}</div>
+      <div class="lesson-actions">
+        <button class="icon-btn" onclick="moveChapter('${c.id}',-1)" title="เลื่อนบทขึ้น" ${ci === 0 ? "disabled" : ""}><i data-lucide="chevron-up" style="width:15px;height:15px"></i></button>
+        <button class="icon-btn" onclick="moveChapter('${c.id}',1)" title="เลื่อนบทลง" ${ci === chapters.length - 1 ? "disabled" : ""}><i data-lucide="chevron-down" style="width:15px;height:15px"></i></button>
+        <button class="icon-btn" onclick="openLessonModal('content','${c.id}')" title="เพิ่มเนื้อหาในบทนี้"><i data-lucide="plus" style="width:15px;height:15px"></i></button>
+        <button class="icon-btn" onclick="renameChapter('${c.id}')" title="แก้ชื่อบท"><i data-lucide="pencil" style="width:15px;height:15px"></i></button>
+        <button class="icon-btn danger" onclick="deleteChapter('${c.id}')" title="ลบบท"><i data-lucide="trash-2" style="width:15px;height:15px"></i></button>
+      </div>
+    </div>${inside || `<div class="chapter-empty">ยังไม่มีหัวข้อในบทนี้ — กด + หรือลากหัวข้อมาวาง</div>`}`;
+  });
+  box.innerHTML = html;
   lucide.createIcons();
   if (pendingFocusLessonId) {
     const h = box.querySelector(`.lesson-drag-handle[data-id="${pendingFocusLessonId}"]`);
@@ -344,19 +372,102 @@ function renderLessons() {
   }
 }
 
-// สลับตำแหน่งกับรายการข้างเคียงโดยสลับค่า order (ไม่ต้องเขียนใหม่ทั้งชุด)
+// เลื่อนทีละตำแหน่งด้วยคีย์บอร์ด — สุดขอบบทแล้วกดต่อ จะย้ายไปบทก่อนหน้า/ถัดไป
 function moveLesson(index, dir) {
-  const j = index + dir;
-  if (j < 0 || j >= lessons.length) return;
-  const a = lessons[index], b = lessons[j];
-  pendingFocusLessonId = a.id;
-  const batch = db.batch();
-  batch.update(lessonsRef().doc(a.id), { order: b.order });
-  batch.update(lessonsRef().doc(b.id), { order: a.order });
-  batch.commit().then(() => loadLessons())
-    .catch(err => showToast("ย้ายลำดับไม่สำเร็จ: " + err.message, "error"));
+  const next = lessons.slice();
+  const item = { ...next[index] };
+  const other = next[index + dir];
+  const ci = chapterIndexOf(item, chapters);
+  if (other && chapterIndexOf(other, chapters) === ci) {
+    next[index] = other;
+    next[index + dir] = item;
+  } else {
+    const target = ci + dir;
+    if (target < 0 || target >= chapters.length) return;
+    item.chapterId = chapters[target].id;
+    next[index] = item;
+  }
+  pendingFocusLessonId = item.id;
+  commitLayout(next, chapters);
 }
 
+// บันทึกโครงสร้างใหม่ (ลำดับ + บท) ในครั้งเดียว
+// ให้เลข order ใหม่เป็น 1, 2, 3, ... เสมอ จึงซ่อมข้อมูลเก่าที่เลขซ้ำกันไปในตัว
+function commitLayout(nextLessons, nextChapters, message) {
+  const before = Object.fromEntries(lessons.map(l => [l.id, l]));
+  const ordered = arrangeLessons(nextLessons.map((l, i) => ({ ...l, order: i + 1 })), nextChapters);
+  const batch = db.batch();
+  let writes = 0;
+  ordered.forEach((l, i) => {
+    l.order = i + 1;
+    const old = before[l.id];
+    const patch = {};
+    if (old.order !== l.order) patch.order = l.order;
+    if ((old.chapterId || "") !== (l.chapterId || "")) patch.chapterId = l.chapterId || "";
+    if (Object.keys(patch).length) { batch.update(lessonsRef().doc(l.id), patch); writes++; }
+  });
+  if (JSON.stringify(nextChapters) !== JSON.stringify(chapters)) {
+    batch.set(courseRef(), {
+      chapters: nextChapters,
+      updatedAt: firebase.firestore.FieldValue.serverTimestamp()
+    }, { merge: true });
+    writes++;
+  }
+  // อัปเดตหน้าจอทันที แล้วค่อยบันทึก; ถ้าล้มเหลวให้โหลดของจริงกลับมา
+  chapters = nextChapters;
+  lessons = ordered;
+  renderLessons();
+  if (!writes) return;
+  batch.commit()
+    .then(() => showToast(message || "บันทึกลำดับใหม่แล้ว", "success"))
+    .catch(err => { showToast("บันทึกไม่สำเร็จ: " + err.message, "error"); loadLessons(); });
+}
+
+// ---------------------------------------------------------
+// บท (chapter)
+// ---------------------------------------------------------
+function askChapterTitle(current) {
+  const t = prompt("ชื่อบท (ระบบใส่คำว่า \"บทที่ ...\" ให้เอง)", current || "");
+  return t == null ? "" : t.trim();
+}
+
+function addChapter() {
+  const title = askChapterTitle("");
+  if (!title) return;
+  const id = "ch_" + Date.now().toString(36) + Math.random().toString(36).slice(2, 6);
+  commitLayout(lessons, [...chapters, { id, title }], "เพิ่มบทแล้ว");
+}
+
+function renameChapter(id) {
+  const c = chapters.find(x => x.id === id);
+  if (!c) return;
+  const title = askChapterTitle(c.title);
+  if (!title || title === c.title) return;
+  commitLayout(lessons, chapters.map(x => x.id === id ? { ...x, title } : x), "แก้ชื่อบทแล้ว");
+}
+
+function moveChapter(id, dir) {
+  const i = chapters.findIndex(x => x.id === id);
+  const j = i + dir;
+  if (i < 0 || j < 0 || j >= chapters.length) return;
+  const next = chapters.slice();
+  [next[i], next[j]] = [next[j], next[i]];
+  // order ของหัวข้อจะถูกไล่ใหม่ตามลำดับบทใน commitLayout
+  const sorted = arrangeLessons(lessons, next);
+  commitLayout(sorted, next, "ย้ายบทแล้ว");
+}
+
+// ลบเฉพาะบท หัวข้อข้างในไม่ถูกลบ: ย้ายไปท้ายบทก่อนหน้า (บทแรกย้ายไปต้นบทถัดไป)
+function deleteChapter(id) {
+  const i = chapters.findIndex(x => x.id === id);
+  if (i < 0) return;
+  const target = chapters[i - 1] || chapters[i + 1];
+  const inside = lessons.filter(l => l.chapterId === id).length;
+  const where = target ? `ย้ายไปอยู่บท "${target.title}"` : "กลับไปเป็นหัวข้อที่ไม่จัดบท";
+  if (!confirm(`ลบบท "${chapters[i].title}" หรือไม่?` + (inside ? `\nหัวข้อในบทนี้ ${inside} รายการจะไม่ถูกลบ แต่จะ${where}` : ""))) return;
+  const moved = lessons.map(l => l.chapterId === id ? { ...l, chapterId: target ? target.id : "" } : l);
+  commitLayout(moved, chapters.filter(x => x.id !== id), "ลบบทแล้ว");
+}
 
 // ---------------------------------------------------------
 // ลากวางเพื่อจัดลำดับ (ใช้ Pointer Events: ใช้ได้ทั้งเมาส์ นิ้วบนมือถือ และปากกา)
@@ -379,7 +490,7 @@ function initLessonDrag() {
     box.setPointerCapture(e.pointerId); // จับที่ตัวกล่อง เพราะแถวที่ลากจะถูกย้ายตำแหน่งใน DOM
     dragState = {
       item, pointerId: e.pointerId, lastY: e.clientY,
-      startOrder: [...box.children].map(c => c.dataset.id).join(",")
+      startOrder: layoutSignature(box)
     };
     item.classList.add("dragging");
     box.classList.add("is-dragging");
@@ -401,8 +512,7 @@ function initLessonDrag() {
     box.classList.remove("is-dragging");
     document.body.classList.remove("lesson-dragging");
     if (e.type === "pointercancel") { renderLessons(); return; }
-    const newIds = [...box.children].map(c => c.dataset.id);
-    if (newIds.join(",") !== startOrder) saveLessonOrder(newIds);
+    if (layoutSignature(box) !== startOrder) saveDraggedLayout(box);
   };
   box.addEventListener("pointerup", finish);
   box.addEventListener("pointercancel", finish);
@@ -426,6 +536,8 @@ function updateDragPosition(box) {
     const r = s.getBoundingClientRect();
     if (lastY < r.top + r.height / 2) { before = s; break; }
   }
+  // ห้ามวางเหนือหัวบทแรก
+  if (before && before === box.firstElementChild && before.classList.contains("chapter-head")) before = before.nextElementSibling;
   const alreadyThere = before ? item.nextElementSibling === before : item === box.lastElementChild;
   if (alreadyThere) return;
 
@@ -436,9 +548,10 @@ function updateDragPosition(box) {
     if (!dy) return;
     s.animate([{ transform: `translateY(${dy}px)` }, { transform: "none" }], { duration: 160, easing: "ease-out" });
   });
-  [...box.children].forEach((c, i) => {
-    const n = c.querySelector(".lesson-num");
-    if (n) n.textContent = i + 1;
+  const layout = readLayout(box);
+  const numbers = lessonNumbers(layout, chapters);
+  [...box.querySelectorAll(".lesson-item")].forEach((c, i) => {
+    c.querySelector(".lesson-num").textContent = numbers[i];
   });
 }
 
@@ -452,31 +565,45 @@ function autoScrollLoop() {
   requestAnimationFrame(autoScrollLoop);
 }
 
-// บันทึกลำดับใหม่: ใช้ชุดค่า order เดิมเรียงจากน้อยไปมาก แล้วแจกให้ตามลำดับใหม่
-// เขียนเฉพาะเอกสารที่ค่า order เปลี่ยนจริง ๆ ในครั้งเดียว (batch)
-function saveLessonOrder(newIds) {
-  const byId = Object.fromEntries(lessons.map(l => [l.id, l]));
-  const slots = lessons.map(l => l.order);           // lessons เรียงตาม order อยู่แล้ว
-  const ordered = newIds.map(id => byId[id]).filter(Boolean);
-  if (ordered.length !== lessons.length) { loadLessons(); return; }
-
-  const batch = db.batch();
-  ordered.forEach((l, i) => {
-    if (l.order !== slots[i]) batch.update(lessonsRef().doc(l.id), { order: slots[i] });
+// อ่านลำดับและบทของแต่ละหัวข้อจากตำแหน่งบนหน้าจอ
+function readLayout(box) {
+  let chapterId = "";
+  const out = [];
+  [...box.children].forEach(c => {
+    if (c.classList.contains("chapter-head")) chapterId = c.dataset.chapter;
+    else if (c.classList.contains("lesson-item")) out.push({ id: c.dataset.id, chapterId });
   });
-  // อัปเดตหน้าจอทันที (optimistic) แล้วค่อยบันทึก; ถ้าล้มเหลวให้โหลดลำดับจริงกลับมา
-  lessons = ordered.map((l, i) => ({ ...l, order: slots[i] }));
-  renderLessons();
-  batch.commit()
-    .then(() => showToast("บันทึกลำดับใหม่แล้ว", "success"))
-    .catch(err => { showToast("ย้ายลำดับไม่สำเร็จ: " + err.message, "error"); loadLessons(); });
+  return out;
+}
+
+function layoutSignature(box) {
+  return JSON.stringify(readLayout(box));
+}
+
+function saveDraggedLayout(box) {
+  const byId = Object.fromEntries(lessons.map(l => [l.id, l]));
+  const next = readLayout(box).filter(x => byId[x.id]).map(x => ({ ...byId[x.id], chapterId: x.chapterId }));
+  if (next.length !== lessons.length) { loadLessons(); return; }
+  commitLayout(next, chapters);
 }
 
 // ---------------------------------------------------------
 // โมดัลเพิ่ม/แก้ไขเนื้อหา
 // ---------------------------------------------------------
-function openLessonModal(type) {
+// ช่องเลือกบทในโมดัล (ซ่อนถ้าหลักสูตรยังไม่มีบท)
+function fillChapterSelect(selected) {
+  const field = document.getElementById("lessonChapterField");
+  const sel = document.getElementById("lessonChapter");
+  field.style.display = chapters.length ? "block" : "none";
+  sel.innerHTML = `<option value="">— ไม่จัดบท —</option>` +
+    chapters.map((c, i) => `<option value="${c.id}">บทที่ ${i + 1}: ${escapeHtml(c.title)}</option>`).join("");
+  sel.value = chapters.some(c => c.id === selected) ? selected : "";
+}
+
+function openLessonModal(type, chapterId) {
   editingLessonId = null;
+  const last = chapters[chapters.length - 1];
+  fillChapterSelect(chapterId || (last ? last.id : ""));
   lessonType = type;
   pendingAttachments = [];
   const titles = { content: "เพิ่มเนื้อหา (ข้อความ + เอกสาร/รูปภาพ)", video: "เพิ่มวิดีโอ", quiz: "เพิ่มแบบทดสอบ" };
@@ -509,6 +636,7 @@ function editLesson(id) {
   const l = lessons.find(x => x.id === id);
   if (!l) return;
   editingLessonId = id;
+  fillChapterSelect(l.chapterId || "");
   // ค่าเก่า 'text'/'document' ถือเป็น 'content' เสมอตอนแก้ไข (รวมข้อความ+ไฟล์แนบเป็นบทเดียวกัน)
   // — บันทึกซ้ำจะย้ายข้อมูลไปรูปแบบใหม่โดยอัตโนมัติ
   lessonType = (l.type === "video" || l.type === "quiz") ? l.type : "content";
@@ -562,7 +690,8 @@ function saveLesson() {
   const title = document.getElementById("lessonTitle").value.trim();
   if (!title) { showToast("กรุณากรอกหัวข้อเนื้อหา", "error"); return; }
 
-  const data = { title, type: lessonType, updatedAt: firebase.firestore.FieldValue.serverTimestamp() };
+  const chapterId = document.getElementById("lessonChapter").value;
+  const data = { title, type: lessonType, chapterId, updatedAt: firebase.firestore.FieldValue.serverTimestamp() };
 
   if (lessonType === "content") {
     const html = document.getElementById("lessonEditor").innerHTML.trim();
@@ -623,14 +752,23 @@ function saveLesson() {
   const ref = isNew ? lessonsRef().doc() : lessonsRef().doc(editingLessonId);
   if (isNew) {
     data.createdAt = firebase.firestore.FieldValue.serverTimestamp();
-    data.order = lessons.length ? (lessons[lessons.length - 1].order + 1) : 1;
+    data.order = lessons.reduce((max, l) => Math.max(max, l.order || 0), 0) + 1;
   }
+  const old = lessons.find(l => l.id === editingLessonId);
+  const movedChapter = !!old && (old.chapterId || "") !== chapterId;
+  if (movedChapter) data.order = lessons.reduce((max, l) => Math.max(max, l.order || 0), 0) + 1; // ไปท้ายบทใหม่
+
+  // กันกดบันทึกซ้ำ (ต้นเหตุของรายการซ้ำและเลขลำดับซ้ำ)
+  const btn = document.getElementById("lessonSaveBtn");
+  if (btn.disabled) return;
+  btn.disabled = true;
 
   ref.set(data, { merge: true }).then(() => {
     showToast("บันทึกเนื้อหาเรียบร้อย", "success");
     closeLessonModal();
     loadLessons();
-  }).catch(err => showToast("บันทึกไม่สำเร็จ: " + err.message, "error"));
+  }).catch(err => showToast("บันทึกไม่สำเร็จ: " + err.message, "error"))
+    .finally(() => { btn.disabled = false; });
 }
 
 function deleteLesson(id) {
